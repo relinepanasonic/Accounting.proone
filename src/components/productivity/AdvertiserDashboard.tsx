@@ -230,9 +230,7 @@ export function AdvertiserDashboard({ clients, initialClient, initialStore = '',
     } catch (e: any) {
       // The ERP was updated while this page was open: the page still calls the old version of the save. A reload fixes it; the edits come back from the browser copy.
       if (/Server Action .* was not found|failed-to-find-server-action/i.test(String(e?.message || ''))) {
-        if (window.confirm('The ERP was updated while this page was open, so this Save could not go through.
-
-Your edits are kept in this browser. Reload the page now? After it reloads, open this record again and use "Restore" for the kept edits, then Save.')) window.location.reload();
+        if (window.confirm('The ERP was updated while this page was open, so this Save could not go through.\n\nYour edits are kept in this browser. Reload the page now? After it reloads, open this record again and use "Restore" for the kept edits, then Save.')) window.location.reload();
         return;
       }
       alert('NOT saved: ' + (e?.message || 'the connection to the server failed') + '\n\nYour edits are still here (and a copy is kept in this browser). Check the connection and press Save again.');

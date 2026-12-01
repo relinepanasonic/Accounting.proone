@@ -2,7 +2,7 @@ import { createAdminClient } from '@/lib/api/supabase-admin';
 import { loadStorePerformance } from '@/lib/integrations/store-performance';
 import { storeKeyOf, storeLabel, type PerfRow } from '@/lib/integrations/performance';
 import { fetchTopProducts, productsKey } from '@/lib/integrations/top-products';
-import { clientGroupMap, pickGroup } from './group-pick';
+import { loadStoreResolver } from './store-resolver';
 import { jakartaDate } from './report-text';
 import { hasActivity, lastFullWeek, seriesFrom, sumRows, weeklyCaption, weeklyFigures, weeklyFileName, weeklySeries, type WeeklyPayload } from './weekly';
 import { sendWhatsApp } from './send';
@@ -48,18 +48,10 @@ export async function prepareClientWeekly(workspaceId: string, opts: { today?: s
     byStore.set(k, list);
   }
 
-  const [{ data: links }, { data: existingRows }, { data: clients }] = await Promise.all([
-    db.from('wa_store_groups').select('store_label, group_id').eq('workspace_id', workspaceId),
+  const [{ data: existingRows }, resolveStore] = await Promise.all([
     db.from('wa_outbox').select('id, store_label, status').eq('workspace_id', workspaceId).eq('kind', 'client-weekly').eq('period_from', week.from),
-    db.from('clients').select('name, company_name, wa_group_id').eq('workspace_id', workspaceId).not('wa_group_id', 'is', null),
+    loadStoreResolver(workspaceId), // the one place that finds the client and the WhatsApp group of a store
   ]);
-  const storeGroup = new Map<string, string>((links || []).map((l: any) => [l.store_label as string, l.group_id as string]));
-  // the group set on a store of a client (Optimizing > Clients) wins
-  try {
-    const { data: own } = await db.from('client_stores').select('company, store, wa_group_id').not('wa_group_id', 'is', null);
-    for (const o of own || []) storeGroup.set(`${o.company} - ${o.store}`, o.wa_group_id as string);
-  } catch { /* column not there yet */ }
-  const clientGroup = clientGroupMap((clients || []) as any[]);
   const existing = new Map<string, { id: string; status: string }>((existingRows || []).map((e: any) => [e.store_label as string, { id: e.id as string, status: e.status as string }]));
 
   const inserts: Record<string, unknown>[] = [];
@@ -69,12 +61,14 @@ export async function prepareClientWeekly(workspaceId: string, opts: { today?: s
     const cur = sumRows(rows, week.from, week.to);
     if (!hasActivity(cur)) { res.noData++; continue; }
     const label = storeLabel(rows[0]);
-    const client = perf.teams[key]?.client || '';
+    const hint = perf.teams[key]?.client || '';
+    const found = resolveStore(label, hint);
+    const client = hint || found.clientName;
     const payload: WeeklyPayload = {
       store: label, client, from: week.from, to: week.to, cur: cur!, prev: sumRows(rows, week.prevFrom, week.prevTo),
       series: weeklySeries(rows, week.from), products: productsOf.get(key) || null,
     };
-    const fields = { client_name: client || null, group_id: pickGroup(label, client, storeGroup, clientGroup), message: weeklyCaption(payload), payload, detail: null as string | null };
+    const fields = { client_name: client || null, group_id: found.groupId, message: weeklyCaption(payload), payload, detail: null as string | null };
 
     const ex = existing.get(label);
     if (!ex) {

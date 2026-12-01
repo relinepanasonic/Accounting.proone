@@ -207,14 +207,14 @@ function ReactivateButton({ invoiceId }: { invoiceId: string }) {
   );
 }
 
-export function ClientStoreTable({ rows, canEditStart, canEditNames, canEditStatus, canEditSales, advertisers, admins, storeOptions, reactivate, waGroups, waByClient }: {
-  rows: ClientRow[]; canEditStart: boolean; canEditNames: boolean; canEditStatus: boolean; canEditSales: boolean;
+export function ClientStoreTable({ initialSearch = '', rows, canEditStart, canEditNames, canEditStatus, canEditSales, advertisers, admins, storeOptions, reactivate, waGroups, waByClient }: {
+  initialSearch?: string; rows: ClientRow[]; canEditStart: boolean; canEditNames: boolean; canEditStatus: boolean; canEditSales: boolean;
   advertisers?: Person[]; admins?: Person[]; storeOptions?: string[]; reactivate?: boolean;
   /** WhatsApp groups to choose from (WA Control > Chats); leave out to hide the WhatsApp Group column. */
   waGroups?: { id: string; label: string; isGroup?: boolean }[]; waByClient?: Record<string, string>;
 }) {
   const assign = Boolean(advertisers && admins);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [onlyOpen, setOnlyOpen] = useState(false);
   const [sort, setSort] = useState<{ key: string; asc: boolean } | null>(null);
   const nameOf = (list: Person[] | undefined, id: string | null) => list?.find((p) => p.id === id)?.name || '';

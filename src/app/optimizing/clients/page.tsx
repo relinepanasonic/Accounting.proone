@@ -19,10 +19,12 @@ export const dynamic = 'force-dynamic';
  *  - Assign: every client product line, the stores of each client, and (superadmin / founder) who handles each client.
  *  - Churn: the clients that left ("Active again" moves a returning client back to Assign & Projects).
  */
-export default async function OptimizingClientsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function OptimizingClientsPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const supabase = await createClient();
   const ctx = await getAuthenticatedWorkspaceContext(supabase);
-  const tabParam = (await searchParams).tab;
+  const sp = await searchParams;
+  const tabParam = sp.tab;
+  const initialSearch = String(sp.q || '').slice(0, 120); // a link from the apps: ?q=<client name>
   const tab = tabParam === 'churn' ? 'churn' : 'assign';
 
   if (!FINANCE_ROLES.includes(ctx.role)) {
@@ -82,7 +84,7 @@ export default async function OptimizingClientsPage({ searchParams }: { searchPa
         <h1 className="text-2xl font-extrabold text-zinc-100 font-serif">Optimizing · Clients</h1>
       </div>
       {TabBar}
-      <ClientStoreTable rows={rows} canEditStart canEditNames canEditStatus canEditSales={owner} advertisers={handlers?.advertisers} admins={handlers?.admins} storeOptions={storeOptions} reactivate={tab === 'churn'} waGroups={waGroups} waByClient={waByClient} />
+      <ClientStoreTable initialSearch={initialSearch} rows={rows} canEditStart canEditNames canEditStatus canEditSales={owner} advertisers={handlers?.advertisers} admins={handlers?.admins} storeOptions={storeOptions} reactivate={tab === 'churn'} waGroups={waGroups} waByClient={waByClient} />
     </div>
   );
 }

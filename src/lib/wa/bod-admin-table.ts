@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { getDashboardUploadLogRange, getRelineUploadLogRange } from '@/lib/integrations/dashboard-uploads';
-import { buildMonthTable, monthFetchRange, monthWeeks, normalizeLogs, storeKey, type MonthStoreRow } from '@/lib/integrations/upload-performance';
+import { buildMonthTable, monthFetchRange, monthWeeks, normalizeLogs, projectLabel, storeKey, type MonthStoreRow } from '@/lib/integrations/upload-performance';
 import { buildChecklist } from '@/lib/integrations/upload-checklist';
 import { reportLabel } from '@/lib/integrations/report-label';
 import { lastFullWeek } from './weekly';
@@ -10,15 +10,13 @@ export interface AdminTableCell { count: number | null; sent: boolean }
 export interface AdminTableRow { client: string; store: string; project: string; admin: string; cells: AdminTableCell[]; status: 'late' | 'on_schedule' | null }
 export interface AdminTable { year: number; month: number; weeks: Array<{ monday: string; sunday: string }>; rows: AdminTableRow[] }
 
-export const PROJECT_SHORT: Record<string, string> = { profesor: 'ProOne', reline: 'Reline', alpha: 'Alpha', light: 'Light' };
-
-/** Pure: the table rows from the month rows. Late stores first, then by admin and store. A week with nothing due and nothing uploaded is null. */
+/** Pure: the table rows from the month rows, in the order of the screen (project, then store). A week with nothing due and nothing uploaded is null. */
 export function adminTableRows(table: MonthStoreRow[], weeks: Array<{ monday: string }>, picOf: (r: MonthStoreRow) => string, sent: (label: string, monday: string) => boolean): AdminTableRow[] {
   return table.map((r) => ({
-    client: r.client === '-' ? '' : r.client, store: r.store, project: PROJECT_SHORT[r.project] || r.project, admin: picOf(r),
+    client: r.client === '-' ? '' : r.client, store: r.store, project: projectLabel(r.project), admin: picOf(r),
     cells: weeks.map((w, i) => ({ count: r.weekFiles[i] ? buildChecklist(r.weekFiles[i]).count : null, sent: sent(reportLabel(r), w.monday) })),
     status: r.status,
-  })).sort((a, b) => (a.status === 'late' ? 0 : 1) - (b.status === 'late' ? 0 : 1) || a.admin.localeCompare(b.admin) || a.store.localeCompare(b.store));
+  })).sort((a, b) => a.project.localeCompare(b.project) || a.store.localeCompare(b.store));
 }
 
 /** The month shown is the month of the last full week (so the first days of a month still show the weeks that ended). */

@@ -2,6 +2,9 @@ import React from 'react';
 import { MIN_OVERHEAD_FOR_BEP } from './bep';
 import { Document, Page, View, Text, Svg, Rect, Line, Path, StyleSheet, renderToBuffer } from '@react-pdf/renderer';
 import { createAdminClient } from '@/lib/api/supabase-admin';
+import { AdminPerformancePage } from '@/lib/wa/admin-table-pdf';
+import { loadAdminTable, type AdminTable } from '@/lib/wa/bod-admin-table';
+import { ensureFonts } from '@/lib/wa/weekly-pdf';
 import { loadErpDashboards } from '@/lib/api/erp-report';
 import { PT_WORKSPACE_ID } from '@/lib/workspaces/known';
 import type { DashboardTelemetry } from '@/lib/data/dashboard';
@@ -228,7 +231,7 @@ function Table({ head, rows, widths }: { head: string[]; rows: string[][]; width
   );
 }
 
-export function ReportDocument({ data, company }: { data: ReportData; company: CompanyReport }) {
+export function ReportDocument({ data, company, adminTable }: { data: ReportData; company: CompanyReport; adminTable?: AdminTable | null }) {
   const { plan } = data;
   const kind = plan.kind === 'monthly' ? 'Monthly' : 'Weekly';
   const monthName = MONTH_NAMES_ID[company.month - 1];
@@ -345,11 +348,17 @@ export function ReportDocument({ data, company }: { data: ReportData; company: C
         {todo?.tasks.length ? todo.tasks.map((s, i) => <Text key={i} style={{ marginLeft: 10, marginBottom: 1 }}>- {s}</Text>) : <Text style={{ marginLeft: 10 }}>-</Text>}
         {foot}
       </Page>
+      {/* Admin > Performance as on the screen: every store, the weeks of the month, status */}
+      {adminTable ? <AdminPerformancePage t={adminTable} kicker={`PROFESSOR ONLINE · ${kind.toUpperCase()} BOD REPORT`} title="Admin Performance" right={company.code === 'ProOne' ? 'Semua project' : ''} footer={`Professor Online · ${kind} Report · Admin Performance`} /> : null}
     </Document>
   );
 }
 
 export async function renderReportPdf(data: ReportData, code: ReportCompany): Promise<Buffer> {
   const company = await gatherCompanyReport(code, data);
-  return renderToBuffer(<ReportDocument data={data} company={company} />);
+  // the day after the period: the table shows the month of the last full week. It goes in the ProOne report only (it covers every project).
+  const next = new Date(Date.parse(`${data.plan.to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  const adminTable = code === 'ProOne' ? await loadAdminTable(next).catch((e) => { console.error('weekly admin table failed', e); return null; }) : null;
+  if (adminTable) ensureFonts();
+  return renderToBuffer(<ReportDocument data={data} company={company} adminTable={adminTable} />);
 }

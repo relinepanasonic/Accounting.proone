@@ -216,3 +216,17 @@ export function adsHealth(input: HealthInput): AdsHealth {
     advertisers,
   };
 }
+
+/** Three lines for the WhatsApp caption of the daily report. */
+export function healthSummary(h: AdsHealth): string {
+  const short = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1).replace('.', ',')} M` : n >= 1e6 ? `${Math.round(n / 1e6)} jt` : `${Math.round(n / 1e3)} rb`);
+  const x = (n: number | null) => (n === null ? '-' : `${(Math.round(n * 10) / 10).toString().replace('.', ',')}x`);
+  const names = (list: StoreHealth[]) => list.slice(0, 3).map((s) => s.store.replace(/^(ProOne|Reline|Alpha|Lighting Solution)\s*-\s*/i, '')).join(', ') + (list.length > 3 ? ` +${list.length - 3}` : '');
+  const red = h.stores.filter((s) => s.colour === 'red');
+  const blue = h.stores.filter((s) => s.colour === 'blue');
+  return [
+    `Advertising ${h.verdict}: ${h.counts.green} hijau, ${h.counts.blue} peluang naik, ${h.counts.amber} kuning, ${h.counts.red} merah, ${h.counts.grey} tanpa data`,
+    `Biaya ${short(h.today.cost)}, sales ${short(h.today.sales)}, ROAS ${x(h.today.roas)} (target ${x(h.today.target)})`,
+    `Merah: ${red.length ? names(red) : '-'}${blue.length ? ` | Naikkan: ${names(blue)}` : ''}`,
+  ].join('\n');
+}

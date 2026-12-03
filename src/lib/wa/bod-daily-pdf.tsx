@@ -5,6 +5,7 @@ import { ensureFonts, pdfText, shortRp } from './weekly-pdf';
 import { STAGES, ENDING_WINDOW_DAYS, type BodDaily, type EndingClient } from './bod-daily';
 import type { SalesBod } from './bod-sales';
 import { stageLabel } from '@/lib/sales/flow';
+import { AdsHealthPage } from './bod-ads-health-pdf';
 
 /**
  * The daily BOD report as a PDF for Nico and Herlan: Advertising, Admin, Sales (each starts on its own page; a long table continues on the next).
@@ -307,9 +308,10 @@ export function BodDailyDocument({ d }: { d: BodDaily }) {
   const maxStage = Math.max(1, ...d.pipeline.stages.map((x) => x.count));
   return (
     <Document title={`Daily BOD Report ${dmy(d.reportDay)}`} author="Professor Online">
-      {/* ---------------------------------------------------------------- 1. Advertising */}
+      {/* ---------------------------------------------------------------- 1. Advertising: good or not (the summary), then the detail */}
+      {d.health && d.health.stores.length > 0 && <AdsHealthPage h={d.health} kicker="PROFESSOR ONLINE · DAILY BOD REPORT" title="1. Advertising: bagus atau tidak?" />}
       <Page size="A4" style={st.page}>
-        <Header kicker="PROFESSOR ONLINE · DAILY BOD REPORT" title="1. Advertising" day={d.reportDay} right={`Sales & Ads Cost: ${dmy(d.dataDay)}`} />
+        <Header kicker="PROFESSOR ONLINE · DAILY BOD REPORT" title={d.health && d.health.stores.length > 0 ? '1. Advertising: detail per toko' : '1. Advertising'} day={d.reportDay} right={`Sales & Ads Cost: ${dmy(d.dataDay)}`} />
 
         <Text style={st.h2}>Sesi yang sudah diinput hari ini ({dmy(d.reportDay)})</Text>
         <View style={st.kpiRow}>

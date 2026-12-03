@@ -4,6 +4,7 @@ import { signedReportUrl, SHARE_TTL_SECONDS } from '@/lib/reports/signed-url';
 import { sendWhatsApp } from './send';
 import { sendReportPdfs, type ReportPdf } from './report-files';
 import { loadBodDaily } from './bod-daily';
+import { healthSummary } from './bod-ads-health';
 import { renderBodDailyPdf } from './bod-daily-pdf';
 import { dmy } from '@/lib/reports/whatsapp-report';
 
@@ -97,7 +98,7 @@ export async function sendDailyPdf(phones: string[], today: string, opts: { asFi
   if (!data) return { ok: false, detail: 'There is no daily report for this day.' };
   const pdf = await renderBodDailyPdf(data);
   const name = `Daily-BOD-Report-${data.reportDay}.pdf`;
-  const title = `Daily Report ${dmy(data.reportDay)}`;
+  const title = `Daily Report ${dmy(data.reportDay)}${data.health && data.health.stores.length ? `\n${healthSummary(data.health)}` : ''}`;
   const path = `bod-daily/${data.reportDay.slice(0, 4)}/${data.reportDay.slice(5, 7)}/${name}`;
   const storage = createAdminClient().storage;
   let up = await storage.from('reports').upload(path, pdf, { contentType: 'application/pdf', upsert: true });

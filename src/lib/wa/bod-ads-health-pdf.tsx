@@ -82,7 +82,7 @@ function StoreTable({ rows, action }: { rows: StoreHealth[]; action: boolean }) 
   );
 }
 
-export function AdsHealthPage({ h }: { h: AdsHealth }) {
+export function AdsHealthPage({ h, kicker = 'PROFESSOR ONLINE · CONTOH HALAMAN BOD', title = 'Advertising: bagus atau tidak?' }: { h: AdsHealth; kicker?: string; title?: string }) {
   const red = h.stores.filter((s) => s.colour === 'red');
   const amber = h.stores.filter((s) => s.colour === 'amber');
   const ready = h.stores.filter((s) => s.scaleReady).sort((a, b) => b.cost - a.cost);
@@ -92,8 +92,8 @@ export function AdsHealthPage({ h }: { h: AdsHealth }) {
     <Page size="A4" style={st.page}>
       <View style={st.band}>
         <View>
-          <Text style={{ fontSize: 7.5, color: '#fcd34d', letterSpacing: 1.4 }}>PROFESSOR ONLINE · CONTOH HALAMAN BOD</Text>
-          <Text style={{ fontSize: 15, ...bold, color: '#fff', marginTop: 2 }}>Advertising: bagus atau tidak?</Text>
+          <Text style={{ fontSize: 7.5, color: '#fcd34d', letterSpacing: 1.4 }}>{kicker}</Text>
+          <Text style={{ fontSize: 15, ...bold, color: '#fff', marginTop: 2 }}>{title}</Text>
         </View>
         <View>
           <Text style={{ fontSize: 11, ...bold, color: '#fff', textAlign: 'right' }}>Data {dmy(h.dataDay)}</Text>

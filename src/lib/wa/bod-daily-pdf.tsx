@@ -43,6 +43,9 @@ const money = (n: number) => (n > 0 ? shortRp(n) : '-');
 const pctTxt = (p: number | null) => (p === null ? '' : Math.abs(p) < 0.5 ? '0%' : `${p > 0 ? '+' : '-'}${Math.abs(p) >= 10 ? Math.round(Math.abs(p)) : (Math.round(Math.abs(p) * 10) / 10).toString().replace('.', ',')}%`);
 
 /** A small line of the last days. No text inside: only shapes. */
+/** "25/11 - 01/12": the first and last day of the 7-day line. */
+const sparkRange = (dataDay: string) => { const dm = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}`; return `${dm(new Date(Date.parse(`${dataDay}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10))} - ${dm(dataDay)}`; };
+
 export function Spark({ values, color, w = 56, h = 16 }: { values: number[]; color: string; w?: number; h?: number }) {
   const max = Math.max(...values, 0);
   const n = values.length;
@@ -56,7 +59,9 @@ export function Spark({ values, color, w = 56, h = 16 }: { values: number[]; col
   const last = values[n - 1] > 0 ? { x: x(n - 1), y: y(values[n - 1]) } : null;
   return (
     <Svg width={w} height={h}>
-      {runs.map((r, i) => r.length > 1 && <Polyline key={i} points={r.map((p) => `${p.x},${p.y}`).join(' ')} stroke={color} strokeWidth={1.2} fill="none" />)}
+      {/* a day without a number is bridged with a grey dashed line, so it reads as ONE 7-day line */}
+      {runs.slice(1).map((r, i) => { const a = runs[i][runs[i].length - 1]; const b = r[0]; return <Polyline key={`g${i}`} points={`${a.x},${a.y} ${b.x},${b.y}`} stroke="#9ca3af" strokeWidth={0.8} strokeDasharray="2 2" fill="none" />; })}
+      {runs.map((r, i) => r.length > 1 ? <Polyline key={i} points={r.map((p) => `${p.x},${p.y}`).join(' ')} stroke={color} strokeWidth={1.2} fill="none" /> : <Circle key={i} cx={r[0].x} cy={r[0].y} r={0.9} fill={color} />)}
       {last && <Circle cx={last.x} cy={last.y} r={1.8} fill={color} />}
     </Svg>
   );
@@ -327,7 +332,7 @@ export function BodDailyDocument({ d }: { d: BodDaily }) {
         </View>
 
         <Text style={st.h2}>Sales, Biaya Iklan dan ROAS ({dmy(d.dataDay)})</Text>
-        <Text style={st.hint}>Angka hari {dmy(d.dataDay)} dari Sesi 1 yang diinput hari ini. Garis kecil = 7 hari terakhir. Persen = dibanding hari sebelumnya.</Text>
+        <Text style={st.hint}>Angka hari {dmy(d.dataDay)} dari Sesi 1 yang diinput hari ini. Garis tren = 7 hari, kiri hari terlama, titik di kanan = {dmy(d.dataDay)}. Garis putus abu-abu = hari tanpa input (misalnya Minggu). Persen = dibanding hari sebelumnya.</Text>
         <View style={st.kpiRow}>
           <Kpi label="TOTAL SALES" value={rp(d.totals.sales)} />
           <Kpi label="TOTAL BIAYA IKLAN" value={rp(d.totals.cost)} />
@@ -337,11 +342,11 @@ export function BodDailyDocument({ d }: { d: BodDaily }) {
         <View style={st.head} fixed>
           <Text style={[st.th, { width: '27%' }]}>CLIENT · TOKO</Text>
           <Text style={[st.th, { width: '14%', textAlign: 'right' }]}>SALES</Text>
-          <Text style={[st.th, { width: '11%', textAlign: 'center' }]}>GRAFIK</Text>
+          <Text style={[st.th, { width: '11%', textAlign: 'center' }]}>TREN SALES{'\n'}{sparkRange(d.dataDay)}</Text>
           <Text style={[st.th, { width: '14%', textAlign: 'right' }]}>BIAYA IKLAN</Text>
-          <Text style={[st.th, { width: '11%', textAlign: 'center' }]}>GRAFIK</Text>
+          <Text style={[st.th, { width: '11%', textAlign: 'center' }]}>TREN BIAYA{'\n'}{sparkRange(d.dataDay)}</Text>
           <Text style={[st.th, { width: '10%', textAlign: 'right' }]}>ROAS</Text>
-          <Text style={[st.th, { width: '13%', textAlign: 'center' }]}>GRAFIK</Text>
+          <Text style={[st.th, { width: '13%', textAlign: 'center' }]}>TREN ROAS{'\n'}{sparkRange(d.dataDay)}</Text>
         </View>
         {d.ads.length === 0 && <Text style={{ fontSize: 8.5, color: MUTED, paddingTop: 6 }}>Belum ada angka Sales / Biaya Iklan dari input advertiser.</Text>}
         {d.ads.map((r) => (

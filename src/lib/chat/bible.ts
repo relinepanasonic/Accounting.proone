@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { askBotModel } from '@/lib/wa/bot/model';
+import { lessonsBlock } from './lessons-rules';
 import { forget, memo } from './cache';
 import { DEFAULT_SOCIAL_SCRIPT, SOCIAL_KIND, SOCIAL_TITLE } from '@/lib/wa/bot/social-script';
 import { validDeckUrl } from '@/lib/wa/bot/deck';
@@ -163,7 +164,9 @@ export const loadKnowledge = (ws: string, scriptOverride?: string) => memo(`know
     scriptOverride === undefined ? db.from('wa_bot_config').select('knowledge').eq('workspace_id', ws).maybeSingle() : Promise.resolve({ data: { knowledge: scriptOverride } }),
     db.from('ai_bible_docs').select('title, text, text_updated_at, active, status').eq('workspace_id', ws).eq('active', true).eq('status', 'ready').neq('kind', SOCIAL_KIND),
   ]);
-  return buildKnowledge(String((cfg as any)?.knowledge || ''), (docs || []) as BibleDocText[]);
+  // plus what Fefe learned from the team, approved in AI Kamus
+  const { data: learned } = await db.from('fefe_lessons').select('question, answer').eq('workspace_id', ws).eq('status', 'approved').order('decided_at', { ascending: false }).limit(200);
+  return buildKnowledge(String((cfg as any)?.knowledge || ''), (docs || []) as BibleDocText[]) + lessonsBlock((learned || []) as Array<{ question: string; answer: string }>);
 });
 
 /** The script for Instagram and Messenger DMs (the default until the team saves its own). Kept for 30 seconds, dropped when it is saved. */

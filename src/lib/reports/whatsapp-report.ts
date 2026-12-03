@@ -115,7 +115,12 @@ export async function adminSection(db: Db, plan: ReportPlan, today: string) {
     const mp = perf.filter((p) => sameAdmin(name, p.pic));
     return { name, files, total: stores.length, uploaded: uploadedStores.size, uploadedNames: Array.from(uploadedStores).sort(), pendingNames: stores.filter((x: string) => !uploadedStores.has(x)).sort(), onSchedule: mp.filter((p) => p.status === 'on_schedule').length, late: mp.filter((p) => p.status === 'late').map((p) => p.store) };
   });
-  return { lines, errors, fo: { count: foInPeriod.length, clients: new Set(foInPeriod.map((f: any) => f.client_name)).size } };
+  // What was really uploaded, line by line (the report day and the day before it), by anyone: so a missing admin or a wrong name shows up.
+  const activity = rows
+    .filter((r: LogRow) => r.day === plan.from || r.day === plan.prevFrom)
+    .map((r: LogRow) => ({ day: r.day, at: r.at, admin: r.admin || '-', project: r.project, store: r.store, types: r.type, files: Math.max(1, r.files.length) }));
+
+  return { activity, lines, errors, fo: { count: foInPeriod.length, clients: new Set(foInPeriod.map((f: any) => f.client_name)).size } };
 }
 
 export async function advertiserSection(db: Db, plan: ReportPlan) {

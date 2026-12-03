@@ -147,7 +147,7 @@ export interface BodDaily {
   advertisers: Array<{ name: string } & SessionStatus>;
   ads: AdRow[];
   totals: AdTotals;
-  admin: { lines: Array<{ name: string; files: number; total: number; uploaded: number; uploadedNames: string[]; pendingNames: string[] }>; errors: string[]; fo: { startedOnDay: string[]; ongoing: number } };
+  admin: { activity?: Array<{ day: string; at: string; admin: string; project: string; store: string; types: string; files: number }>; prevDay?: string; lines: Array<{ name: string; files: number; total: number; uploaded: number; uploadedNames: string[]; pendingNames: string[] }>; errors: string[]; fo: { startedOnDay: string[]; ongoing: number } };
   pipeline: Pipeline;
   endings: Endings;
   sales: SalesBod | null;      // the sales page built around the pipeline (null when it could not be read)
@@ -191,6 +191,8 @@ export async function loadBodDaily(today: string): Promise<BodDaily | null> {
     admin: {
       lines: (admin?.lines || []).map((l: any) => ({ name: l.name, files: l.files, total: l.total, uploaded: l.uploaded, uploadedNames: l.uploadedNames || [], pendingNames: l.pendingNames || [] })),
       errors: admin?.errors || [],
+      activity: admin?.activity || [],
+      prevDay: plan.prevFrom,
       fo: {
         startedOnDay: (fo || []).filter((f: any) => String(f.start_date || '').slice(0, 10) === reportDay).map((f: any) => String(f.client_name || 'Client')),
         ongoing: (fo || []).filter((f: any) => !f.finished_at).length,

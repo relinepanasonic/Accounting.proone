@@ -103,6 +103,49 @@ function EndingTable({ title, rows, ago, empty }: { title: string; rows: EndingC
   );
 }
 
+type Activity = NonNullable<BodDaily['admin']['activity']>;
+const PROJECT_NAME: Record<string, string> = { profesor: 'ProOne', reline: 'Reline', alpha: 'Alpha', light: 'Light' };
+const wib = (iso: string) => { const d = new Date(new Date(iso).getTime() + 7 * 3600000); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+
+/** One line per admin and store of a day: what was uploaded, how many files, the last time. */
+function UploadTable({ title, rows }: { title: string; rows: Activity }) {
+  const grouped = new Map<string, { admin: string; project: string; store: string; types: Set<string>; files: number; at: string }>();
+  for (const r of rows) {
+    const k = `${r.admin}|${r.project}|${r.store}`;
+    const g = grouped.get(k) || { admin: r.admin, project: r.project, store: r.store, types: new Set<string>(), files: 0, at: r.at };
+    g.types.add(r.types); g.files += r.files; if (r.at > g.at) g.at = r.at;
+    grouped.set(k, g);
+  }
+  const list = Array.from(grouped.values()).sort((a, b) => a.admin.localeCompare(b.admin) || a.at.localeCompare(b.at));
+  return (
+    <View>
+      <Text style={st.h2}>{title} ({list.length} toko · {list.reduce((t, x) => t + x.files, 0)} file)</Text>
+      {list.length === 0 ? <Text style={{ fontSize: 8.5, color: MUTED }}>Tidak ada upload yang tercatat.</Text> : (
+        <View>
+          <View style={st.head}>
+            <Text style={[st.th, { width: '9%' }]}>JAM</Text>
+            <Text style={[st.th, { width: '16%' }]}>ADMIN</Text>
+            <Text style={[st.th, { width: '11%' }]}>PROJECT</Text>
+            <Text style={[st.th, { width: '34%' }]}>TOKO</Text>
+            <Text style={[st.th, { width: '22%' }]}>JENIS</Text>
+            <Text style={[st.th, { width: '8%', textAlign: 'right' }]}>FILE</Text>
+          </View>
+          {list.map((g) => (
+            <View key={`${g.admin}|${g.project}|${g.store}`} style={st.row} wrap={false}>
+              <Text style={{ width: '9%', fontSize: 8 }}>{wib(g.at)}</Text>
+              <Text style={{ width: '16%', fontSize: 8 }}>{cut(pdfText(g.admin), 16)}</Text>
+              <Text style={{ width: '11%', fontSize: 8, color: MUTED }}>{PROJECT_NAME[g.project] || g.project}</Text>
+              <Text style={{ width: '34%', fontSize: 8, fontFamily: 'Roboto', fontWeight: 700 }}>{cut(pdfText(g.store), 34)}</Text>
+              <Text style={{ width: '22%', fontSize: 7.5, color: MUTED }}>{cut(pdfText(Array.from(g.types).join(', ')), 40)}</Text>
+              <Text style={{ width: '8%', fontSize: 8, textAlign: 'right' }}>{g.files}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 const dayShort = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const idr = (n: number) => n.toLocaleString('id-ID');
 
@@ -202,7 +245,6 @@ const timeWib = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600000)
 
 /** The sales page: today's movement, the funnel now with its conversion, each salesperson, and what needs attention. */
 function SalesPage({ sales: s, day }: { sales: SalesBod; day: string }) {
-  const max = Math.max(1, ...s.funnel.map((f) => f.count));
   return (
     <Page size="A4" style={st.page}>
       <Header kicker="PROFESSOR ONLINE · DAILY BOD REPORT" title="3. Sales" day={day} right="Dari lead ke meeting ke client aktif" />
@@ -217,17 +259,7 @@ function SalesPage({ sales: s, day }: { sales: SalesBod; day: string }) {
         <Kpi label="SHOW RATE MEETING (30 HARI)" value={pct0(s.showRate30)} note="meeting yang benar-benar terjadi" />
       </View>
 
-      <Text style={st.h2}>Funnel sekarang dan konversinya</Text>
-      {s.funnel.map((f) => (
-        <View key={f.stage} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 3 }} wrap={false}>
-          <Text style={{ width: '20%', fontSize: 8.5 }}>{f.label}</Text>
-          <View style={{ width: '56%', height: 9, backgroundColor: '#f3f4f6', borderRadius: 2 }}>
-            <View style={{ width: `${Math.max(f.count > 0 ? 2 : 0, (f.count / max) * 100)}%`, height: 9, backgroundColor: STAGE_COLOR[f.stage] || BLUE, borderRadius: 2 }} />
-          </View>
-          <Text style={{ width: '8%', fontSize: 9, fontFamily: 'Roboto', fontWeight: 700, textAlign: 'right' }}>{f.count}</Text>
-          <Text style={{ width: '16%', fontSize: 7.5, color: MUTED, textAlign: 'right' }}>{f.value > 0 ? shortRp(f.value) : ''}</Text>
-        </View>
-      ))}
+      <Text style={st.h2}>Konversi funnel</Text>
       <View style={{ flexDirection: 'row', marginTop: 5 }}>
         {s.conversions.map((c) => (
           <View key={c.from} style={[st.kpi, { marginRight: 4, padding: 5 }]}>
@@ -354,6 +386,9 @@ export function BodDailyDocument({ d }: { d: BodDaily }) {
             <Text style={{ fontSize: 8, marginTop: 1, lineHeight: 1.4 }}>{a.pendingNames.length ? a.pendingNames.map(pdfText).join(', ') : '-'}</Text>
           </View>
         ))}
+        <UploadTable title={`Yang diupload hari ini (${dmy(d.reportDay)})`} rows={(d.admin.activity || []).filter((x) => x.day === d.reportDay)} />
+        {d.admin.prevDay && <UploadTable title={`Yang diupload sebelumnya (${dmy(d.admin.prevDay)})`} rows={(d.admin.activity || []).filter((x) => x.day === d.admin.prevDay)} />}
+        <Text style={{ fontSize: 6.5, color: MUTED, marginTop: 3 }}>Sumber: catatan upload Profesor Dashboard dan Reline (semua nama uploader, bukan hanya admin ERP).</Text>
         <Text style={st.h2}>Friends Order (FO)</Text>
         <View style={st.kpiRow}>
           <Kpi label="FO DIMULAI HARI INI" value={String(d.admin.fo.startedOnDay.length)} note={d.admin.fo.startedOnDay.length ? Array.from(new Set(d.admin.fo.startedOnDay)).map(pdfText).join(', ') : undefined} />

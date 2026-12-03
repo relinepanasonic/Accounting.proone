@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import type { AdsHealth } from './bod-ads-health';
 import { loadAdsHealth } from './bod-ads-health-load';
+import { loadAdminTable, type AdminTable } from './bod-admin-table';
 import { adminSection, addDays, dayOf, inRange, planReport } from '@/lib/reports/whatsapp-report';
 import { inputByDay, type InputReport } from '@/lib/advertiser/input-series';
 import { PIPELINE_STAGES } from '@/lib/sales/flow';
@@ -143,6 +144,8 @@ export function endingsOf(clients: Array<{ name?: string | null; sales_name?: st
 // ---------------------------------------------------------------- the whole report
 
 export interface BodDaily {
+  /** Admin > Performance as a table (files per week, report sent, status). */
+  adminTable?: AdminTable | null;
   /** "Is the advertising doing well": the first page (null / absent when it could not be read). */
   health?: AdsHealth | null;
   reportDay: string;          // the day the sessions and uploads are about (the day the report is sent)
@@ -166,6 +169,7 @@ export async function loadBodDaily(today: string): Promise<BodDaily | null> {
   const dataDay = addDays(reportDay, -1);
   const db = createAdminClient();
 
+  const adminTablePromise = loadAdminTable(reportDay).catch((e) => { console.error('bod admin table failed', e); return null; });
   const healthPromise = loadAdsHealth(reportDay).catch((e) => { console.error('bod ads health failed', e); return null; });
   const [{ data: reps }, { data: asg }, { data: clients }, { data: deals }, { data: fo }, admin, sales, asks] = await Promise.all([
     db.from('advertiser_reports').select('client_id, report_date, session, store_label, data_inkubasi, data_group, data_mandiri').gte('report_date', addDays(reportDay, -SPARK_DAYS)).lte('report_date', reportDay).limit(8000),
@@ -191,6 +195,7 @@ export async function loadBodDaily(today: string): Promise<BodDaily | null> {
   const ads = advertisingRows(reports, names, dataDay);
   return {
     health: await healthPromise,
+    adminTable: await adminTablePromise,
     reportDay, dataDay,
     sessions: sessionStatus(reports, allAssigned, reportDay),
     advertisers, ads, totals: adTotals(ads),

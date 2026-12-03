@@ -6,6 +6,7 @@ import { STAGES, ENDING_WINDOW_DAYS, type BodDaily, type EndingClient } from './
 import type { SalesBod } from './bod-sales';
 import { stageLabel } from '@/lib/sales/flow';
 import { AdsHealthPage } from './bod-ads-health-pdf';
+import type { AdminTable } from './bod-admin-table';
 
 /**
  * The daily BOD report as a PDF for Nico and Herlan: Advertising, Admin, Sales (each starts on its own page; a long table continues on the next).
@@ -308,6 +309,53 @@ function SalesPage({ sales: s, day }: { sales: SalesBod; day: string }) {
   );
 }
 
+const MONTH_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+/** One line per store: how many of the 5 files each week has (green all, amber some, red none), * = report sent, and the status. */
+function AdminTablePage({ t, day }: { t: AdminTable; day: string }) {
+  const late = t.rows.filter((r) => r.status === 'late').length;
+  const dm = (v: string) => `${v.slice(8, 10)}/${v.slice(5, 7)}`;
+  const weekW = `${40 / t.weeks.length}%`;
+  return (
+    <Page size="A4" style={st.page}>
+      <Header kicker="PROFESSOR ONLINE · DAILY BOD REPORT" title="2. Admin: performa upload per toko" day={day} right={`${MONTH_ID[t.month - 1]} ${t.year}`} />
+      <View style={st.kpiRow}>
+        <Kpi label="TOKO" value={String(t.rows.length)} />
+        <Kpi label="ON SCHEDULE" value={String(t.rows.filter((r) => r.status === 'on_schedule').length)} />
+        <View style={[st.kpi, { marginRight: 0 }]}><Text style={st.kpiLabel}>TERLAMBAT</Text><Text style={[st.kpiValue, { color: late ? RED : INK }]}>{late}</Text></View>
+      </View>
+      <Text style={st.hint}>Angka = jumlah file dari 5 (Store, Product, Ads Total, Ads GMV Max, Ads Group). Hijau lengkap, kuning kurang, merah kosong, - belum jatuh tempo. * = laporan sudah terkirim ke grup client. Yang terlambat di atas.</Text>
+      <View style={st.head} fixed>
+        <Text style={[st.th, { width: '32%' }]}>CLIENT · TOKO</Text>
+        <Text style={[st.th, { width: '14%' }]}>ADMIN</Text>
+        {t.weeks.map((w, i) => <Text key={w.monday} style={[st.th, { width: weekW, textAlign: 'center' }]}>W{i + 1}{'\n'}{dm(w.monday)}</Text>)}
+        <Text style={[st.th, { width: '14%', textAlign: 'right' }]}>STATUS</Text>
+      </View>
+      {t.rows.length === 0 && <Text style={{ fontSize: 8.5, color: MUTED, paddingTop: 6 }}>Tidak ada toko.</Text>}
+      {t.rows.map((r) => (
+        <View key={`${r.project}|${r.store}`} style={st.row} wrap={false}>
+          <View style={{ width: '32%', paddingRight: 4 }}>
+            <Text style={{ fontSize: 8, fontFamily: 'Roboto', fontWeight: 700 }}>{cut(pdfText(r.store), 32)}</Text>
+            <Text style={{ fontSize: 6.8, color: MUTED }}>{r.project}{r.client ? ` · ${cut(pdfText(r.client), 30)}` : ''}</Text>
+          </View>
+          <Text style={{ width: '14%', fontSize: 7.8 }}>{cut(pdfText(r.admin), 15)}</Text>
+          {r.cells.map((c, i) => (
+            <View key={i} style={{ width: weekW, alignItems: 'center' }}>
+              <Text style={{ fontSize: 8, fontFamily: 'Roboto', fontWeight: 700, color: c.count === null ? '#d1d5db' : c.count >= 5 ? GREEN : c.count > 0 ? AMBER : RED }}>
+                {c.count === null ? '-' : `${c.count}/5`}{c.sent ? ' *' : ''}
+              </Text>
+            </View>
+          ))}
+          <Text style={{ width: '14%', fontSize: 7.8, textAlign: 'right', fontFamily: 'Roboto', fontWeight: 700, color: r.status === 'late' ? RED : r.status === 'on_schedule' ? GREEN : MUTED }}>
+            {r.status === 'late' ? 'Terlambat' : r.status === 'on_schedule' ? 'On schedule' : '-'}
+          </Text>
+        </View>
+      ))}
+      <View style={st.footer} fixed><Text>Professor Online · Daily BOD Report {dmy(day)} · Admin</Text></View>
+    </Page>
+  );
+}
+
 export function BodDailyDocument({ d }: { d: BodDaily }) {
   const s = d.sessions;
   const maxStage = Math.max(1, ...d.pipeline.stages.map((x) => x.count));
@@ -403,6 +451,8 @@ export function BodDailyDocument({ d }: { d: BodDaily }) {
         </View>
         <View style={st.footer} fixed><Text>Professor Online · Daily BOD Report {dmy(d.reportDay)}</Text></View>
       </Page>
+
+      {d.adminTable && <AdminTablePage t={d.adminTable} day={d.reportDay} />}
 
       {/* ---------------------------------------------------------------- 3. Sales: what moved today, the funnel, what needs attention */}
       {d.sales && <SalesPage sales={d.sales} day={d.reportDay} />}

@@ -7,7 +7,7 @@ import { RULES, type AdsHealth, type Colour, type StoreHealth } from './bod-ads-
 /** The BOD page "is the advertising doing well": verdict, four numbers, the stores that need action, the best ones, the advertisers. */
 
 const GOLD = '#b8901f', INK = '#111827', MUTED = '#6b7280', LINE = '#e5e7eb';
-const TONE: Record<Colour, string> = { red: '#dc2626', amber: '#d97706', green: '#059669', grey: '#9ca3af' };
+const TONE: Record<Colour, string> = { red: '#dc2626', blue: '#2563eb', amber: '#d97706', green: '#059669', grey: '#9ca3af' };
 const VERDICT: Record<AdsHealth['verdict'], string> = { SEHAT: '#059669', 'PERLU PERHATIAN': '#d97706', BURUK: '#dc2626', 'BELUM ADA DATA': '#6b7280' };
 const bold = { fontFamily: 'Roboto', fontWeight: 700 as const };
 
@@ -85,7 +85,8 @@ function StoreTable({ rows, action }: { rows: StoreHealth[]; action: boolean }) 
 export function AdsHealthPage({ h }: { h: AdsHealth }) {
   const red = h.stores.filter((s) => s.colour === 'red');
   const amber = h.stores.filter((s) => s.colour === 'amber');
-  const best = h.stores.filter((s) => s.colour === 'green' && s.ratio !== null).sort((a, b) => b.sales - a.sales).slice(0, 3);
+  const ready = h.stores.filter((s) => s.scaleReady).sort((a, b) => b.cost - a.cost);
+  const best = h.stores.filter((s) => s.colour === 'green' && s.ratio !== null && !s.scaleReady).sort((a, b) => b.sales - a.sales).slice(0, 3);
   const t = h.today;
   return (
     <Page size="A4" style={st.page}>
@@ -103,8 +104,8 @@ export function AdsHealthPage({ h }: { h: AdsHealth }) {
       <View style={{ borderWidth: 1.5, borderColor: VERDICT[h.verdict], borderRadius: 6, padding: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 }}>
         <Text style={{ fontSize: 17, ...bold, color: VERDICT[h.verdict] }}>{h.verdict}</Text>
         <View style={{ flexDirection: 'row' }}>
-          {([['green', 'hijau'], ['amber', 'kuning'], ['red', 'merah'], ['grey', 'tanpa data']] as const).map(([c, label]) => (
-            <View key={c} style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 12 }}>
+          {([['green', 'hijau'], ['blue', 'peluang naik'], ['amber', 'kuning'], ['red', 'merah'], ['grey', 'tanpa data']] as const).map(([c, label]) => (
+            <View key={c} style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 9 }}>
               <Dot c={c} />
               <Text style={{ fontSize: 9.5 }}><Text style={bold}>{h.counts[c]}</Text> {label}</Text>
             </View>
@@ -121,6 +122,39 @@ export function AdsHealthPage({ h }: { h: AdsHealth }) {
 
       <Text style={st.h2}>Perlu tindakan: {red.length} toko merah{red.length > 8 ? ' (8 dengan biaya terbesar)' : ''}</Text>
       {red.length ? <StoreTable rows={red.slice(0, 8)} action /> : <Text style={{ fontSize: 8.5, color: MUTED }}>Tidak ada toko merah.</Text>}
+
+      <Text style={st.h2}>Peluang naik: ROAS sudah di atas target dan modal habis ({ready.length} toko)</Text>
+      {ready.length === 0 ? <Text style={{ fontSize: 8.5, color: MUTED }}>Tidak ada toko yang sudah di atas target dengan modal habis.</Text> : (
+        <View>
+          <View style={st.head}>
+            <Text style={[st.th, { width: '27%' }]}>CLIENT · TOKO</Text>
+            <Text style={[st.th, { width: '10%' }]}>PIC</Text>
+            <Text style={[st.th, { width: '13%', textAlign: 'right' }]}>ROAS/TARGET</Text>
+            <Text style={[st.th, { width: '12%', textAlign: 'right' }]}>MODAL PAKAI</Text>
+            <Text style={[st.th, { width: '14%', textAlign: 'right' }]}>SETELAN SAMA</Text>
+            <Text style={[st.th, { width: '24%', textAlign: 'right' }]}>DINAIKKAN HARI INI?</Text>
+          </View>
+          {ready.map((r) => {
+            const up = r.raised ? [r.raised.modal ? 'Modal' : '', r.raised.target ? 'Target ROAS' : ''].filter(Boolean).join(' + ') : '';
+            return (
+              <View key={`${r.client}|${r.store}`} style={st.row} wrap={false}>
+                <View style={{ width: '27%', flexDirection: 'row', alignItems: 'center' }}>
+                  <Dot c={r.colour} />
+                  <View>
+                    <Text style={{ fontSize: 8, ...bold }}>{cut(pdfText(r.client), 27)}</Text>
+                    <Text style={{ fontSize: 6.8, color: MUTED }}>{cut(pdfText(storeName(r.store)), 30)}</Text>
+                  </View>
+                </View>
+                <Text style={{ width: '10%', fontSize: 7.8 }}>{cut(pdfText(r.advertiser), 11)}</Text>
+                <Text style={{ width: '13%', fontSize: 7.8, textAlign: 'right' }}>{x(r.roas)} / {x(r.target)}</Text>
+                <Text style={{ width: '12%', fontSize: 7.8, textAlign: 'right' }}>{pc(r.used)}</Text>
+                <Text style={{ width: '14%', fontSize: 7.8, textAlign: 'right', color: r.sameDays >= RULES.stagnantDays ? TONE.amber : INK }}>{r.sameDays} hari</Text>
+                <Text style={{ width: '24%', fontSize: 7.8, textAlign: 'right', ...bold, color: up ? TONE.green : r.raised === null ? MUTED : TONE.blue }}>{up ? `Ya, ${up} naik` : r.raised === null ? 'belum ada log' : 'Belum'}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
 
       {amber.length > 0 && (
         <View>
@@ -139,23 +173,25 @@ export function AdsHealthPage({ h }: { h: AdsHealth }) {
       <Text style={st.h2}>Advertiser</Text>
       <View style={st.head}>
         <Text style={[st.th, { width: '18%' }]}>NAMA</Text>
-        <Text style={[st.th, { width: '24%' }]}>TOKO (HIJAU · KUNING · MERAH · ABU)</Text>
-        <Text style={[st.th, { width: '24%', textAlign: 'right' }]}>SESI 1 · 2 · 3 HARI INI</Text>
-        <Text style={[st.th, { width: '17%', textAlign: 'right' }]}>ROAS / TARGET</Text>
-        <Text style={[st.th, { width: '17%', textAlign: 'right' }]}>MERAH DITINDAK</Text>
+        <Text style={[st.th, { width: '22%' }]}>TOKO (HIJAU · BIRU · KUNING · MERAH · ABU)</Text>
+        <Text style={[st.th, { width: '18%', textAlign: 'right' }]}>SESI 1 · 2 · 3</Text>
+        <Text style={[st.th, { width: '12%', textAlign: 'right' }]}>ROAS/TARGET</Text>
+        <Text style={[st.th, { width: '14%', textAlign: 'right' }]}>MERAH DITINDAK</Text>
+        <Text style={[st.th, { width: '16%', textAlign: 'right' }]}>PELUANG DIAMBIL</Text>
       </View>
       {h.advertisers.map((a) => (
         <View key={a.name} style={st.row} wrap={false}>
           <Text style={{ width: '18%', fontSize: 8.5, ...bold }}>{pdfText(a.name)}</Text>
-          <Text style={{ width: '24%', fontSize: 8.2 }}>{a.stores}: {a.green} · {a.amber} · {a.red} · {a.grey}</Text>
-          <Text style={{ width: '24%', fontSize: 8.2, textAlign: 'right' }}>{a.s1}/{a.stores} · {a.s2}/{a.stores} · {a.s3}/{a.stores}</Text>
-          <Text style={{ width: '17%', fontSize: 8.2, textAlign: 'right', color: a.achievement === null ? MUTED : a.achievement >= 1 ? TONE.green : a.achievement >= RULES.redRatio ? TONE.amber : TONE.red }}>{pc(a.achievement)}</Text>
-          <Text style={{ width: '17%', fontSize: 8.2, textAlign: 'right' }}>{a.redTotal ? `${a.redActed} / ${a.redTotal}` : '-'}</Text>
+          <Text style={{ width: '22%', fontSize: 8.2 }}>{a.stores}: {a.green} · {a.blue} · {a.amber} · {a.red} · {a.grey}</Text>
+          <Text style={{ width: '18%', fontSize: 8.2, textAlign: 'right' }}>{a.s1}/{a.stores} · {a.s2}/{a.stores} · {a.s3}/{a.stores}</Text>
+          <Text style={{ width: '12%', fontSize: 8.2, textAlign: 'right', color: a.achievement === null ? MUTED : a.achievement >= 1 ? TONE.green : a.achievement >= RULES.redRatio ? TONE.amber : TONE.red }}>{pc(a.achievement)}</Text>
+          <Text style={{ width: '14%', fontSize: 8.2, textAlign: 'right' }}>{a.redTotal ? `${a.redActed} / ${a.redTotal}` : '-'}</Text>
+          <Text style={{ width: '16%', fontSize: 8.2, textAlign: 'right', color: a.scaleReady && a.scaleTaken < a.scaleReady ? TONE.blue : INK }}>{a.scaleReady ? `${a.scaleTaken} / ${a.scaleReady}` : '-'}</Text>
         </View>
       ))}
 
       <Text style={st.footer} fixed>
-        Merah: ROAS di bawah {RULES.redRatio * 100}% target 2 hari berturut, atau sales turun lebih dari {RULES.salesDrop * 100}% dengan biaya tetap, atau modal terpakai di bawah {RULES.lowBudget * 100}%, atau ada biaya tanpa penjualan. Kuning: di bawah target, tren ROAS 7 hari turun lebih dari {RULES.trendDown * 100}%, atau biaya di atas modal. Abu: Sesi 1 belum diinput. Ditindak = Modal Harian atau Target ROAS diubah pada hari laporan. Sumber: Input Log advertiser.
+        Merah: ROAS di bawah {RULES.redRatio * 100}% target 2 hari berturut, atau sales turun lebih dari {RULES.salesDrop * 100}% dengan biaya tetap, atau modal terpakai di bawah {RULES.lowBudget * 100}%, atau ada biaya tanpa penjualan. Kuning: di bawah target, tren ROAS 7 hari turun lebih dari {RULES.trendDown * 100}%, atau biaya di atas modal. Biru (peluang naik): ROAS sudah di atas target dan modal terpakai minimal {RULES.fullBudget * 100}%, tetapi Modal Harian dan Target ROAS tidak dinaikkan pada hari laporan. Abu: Sesi 1 belum diinput. Ditindak = Modal Harian atau Target ROAS diubah pada hari laporan. Sumber: Input Log advertiser.
       </Text>
     </Page>
   );

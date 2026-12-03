@@ -12,9 +12,12 @@ export const RULES = {
   lowBudget: 0.5,       // budget used under 50%
   trendDown: 0.15,      // 7-day ROAS down more than 15%
   overBudget: 1.1,      // spend more than 110% of Modal Harian
+  fullBudget: 0.9,      // modal habis: 90% or more of Modal Harian spent
+  stagnantDays: 3,      // the same Modal Harian and Target ROAS for 3 days or more
 };
 
-export type Colour = 'red' | 'amber' | 'green' | 'grey';
+/** blue = growth chance: ROAS on target and the budget is used up, but Modal Harian / Target ROAS was not raised. */
+export type Colour = 'red' | 'blue' | 'amber' | 'green' | 'grey';
 
 export interface StoreHealth {
   client: string; store: string; advertiser: string;
@@ -24,10 +27,16 @@ export interface StoreHealth {
   used: number | null; trend: number | null; salesVsAvg: number | null;
   /** On the report day: Modal Harian or Target ROAS was changed from the day before. null = no log yet that day. */
   acted: boolean | null;
+  /** ROAS at or above target and the budget used up: the store should grow (raise Modal Harian or Target ROAS). */
+  scaleReady: boolean;
+  /** What was raised on the report day. */
+  raised: { modal: boolean; target: boolean } | null;
+  /** Days in a row with the same Modal Harian and Target ROAS (up to the report day). */
+  sameDays: number;
 }
 
 export interface Totals { sales: number; cost: number; roas: number | null; target: number | null; used: number | null }
-export interface AdvertiserScore { name: string; stores: number; green: number; amber: number; red: number; grey: number; s1: number; s2: number; s3: number; achievement: number | null; redActed: number; redTotal: number }
+export interface AdvertiserScore { name: string; stores: number; green: number; blue: number; amber: number; red: number; grey: number; scaleReady: number; scaleTaken: number; s1: number; s2: number; s3: number; achievement: number | null; redActed: number; redTotal: number }
 
 export interface AdsHealth {
   reportDay: string; dataDay: string;
@@ -128,15 +137,35 @@ export function adsHealth(input: HealthInput): AdsHealth {
     const todays = g.list.filter((r) => r.report_date === reportDay).sort((a, b) => a.session - b.session);
     const beforeList = g.list.filter((r) => r.report_date < reportDay).sort((a, b) => a.report_date.localeCompare(b.report_date) || a.session - b.session);
     let acted: boolean | null = null;
+    let raised: { modal: boolean; target: boolean } | null = null;
     const base = beforeList[beforeList.length - 1];
     if (todays.length && base) {
       const was = settingsOf(base);
       acted = todays.some((r) => { const s = settingsOf(r); return s.modal !== was.modal || s.target !== was.target; });
+      raised = { modal: todays.some((r) => settingsOf(r).modal > was.modal), target: todays.some((r) => settingsOf(r).target > was.target) };
+    }
+    // how many days in a row the settings stayed the same (the last session of each day)
+    const lastOfDay = new Map<string, InputReport>();
+    for (const r of g.list) { const cur = lastOfDay.get(r.report_date); if (!cur || r.session > cur.session) lastOfDay.set(r.report_date, r); }
+    const daysSorted = Array.from(lastOfDay.keys()).filter((dd) => dd <= reportDay).sort().reverse();
+    let sameDays = 0;
+    if (daysSorted.length) {
+      const now = settingsOf(lastOfDay.get(daysSorted[0])!);
+      for (const dd of daysSorted) { const v = settingsOf(lastOfDay.get(dd)!); if (v.modal === now.modal && v.target === now.target) sameDays++; else break; }
+    }
+    // growth: on target and the money ran out -> the advertiser should raise the budget or the target
+    const scaleReady = colour !== 'grey' && colour !== 'red' && ratio !== null && ratio >= 1 && used !== null && used >= RULES.fullBudget;
+    const raisedAny = !!raised && (raised.modal || raised.target);
+    if (scaleReady && !raisedAny) {
+      colour = 'blue';
+      reasons.unshift(`ROAS ${x(roas!)} di atas target ${x(target!)} dan modal habis (${pct(used!)}), belum dinaikkan${sameDays >= RULES.stagnantDays ? `, setelan sama ${sameDays} hari` : ''}`);
+    } else if (colour === 'green' && sameDays >= RULES.stagnantDays + 2 && ratio !== null && ratio >= 1) {
+      reasons.push(`setelan sama ${sameDays} hari`);
     }
 
     rows.push({
       client: input.clientName(g.clientId), store: g.store, advertiser: input.advertiserOf(g.clientId, g.store),
-      colour, reasons, sales, cost, modal, roas, target, ratio, used, trend, salesVsAvg, acted,
+      colour, reasons, sales, cost, modal, roas, target, ratio, used, trend, salesVsAvg, acted, scaleReady, raised, sameDays,
       days, sessions: new Set(todays.map((r) => r.session)),
     });
   }
@@ -157,7 +186,7 @@ export function adsHealth(input: HealthInput): AdsHealth {
   const avg = (f: (t: Totals) => number | null) => { const v = weekDays.map(f).filter((n): n is number => n !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const week: Totals = { sales: avg((t) => t.sales) || 0, cost: avg((t) => t.cost) || 0, roas: avg((t) => t.roas), target: avg((t) => t.target), used: avg((t) => t.used) };
 
-  const counts: Record<Colour, number> = { red: 0, amber: 0, green: 0, grey: 0 };
+  const counts: Record<Colour, number> = { red: 0, blue: 0, amber: 0, green: 0, grey: 0 };
   for (const r of rows) counts[r.colour]++;
   const today = totalsOn(dataDay);
   const withData = rows.length - counts.grey;
@@ -175,10 +204,11 @@ export function adsHealth(input: HealthInput): AdsHealth {
     const n = (c: Colour) => list.filter((r) => r.colour === c).length;
     const s = (k: number) => list.filter((r) => r.sessions.has(k)).length;
     const red = list.filter((r) => r.colour === 'red');
-    return { name, stores: list.length, green: n('green'), amber: n('amber'), red: n('red'), grey: n('grey'), s1: s(1), s2: s(2), s3: s(3), achievement: need > 0 ? got / need : null, redActed: red.filter((r) => r.acted).length, redTotal: red.length };
+    const ready = list.filter((r) => r.scaleReady);
+    return { name, stores: list.length, green: n('green'), blue: n('blue'), amber: n('amber'), red: n('red'), grey: n('grey'), scaleReady: ready.length, scaleTaken: ready.filter((r) => r.raised && (r.raised.modal || r.raised.target)).length, s1: s(1), s2: s(2), s3: s(3), achievement: need > 0 ? got / need : null, redActed: red.filter((r) => r.acted).length, redTotal: red.length };
   }).sort((a, b) => a.name.localeCompare(b.name));
 
-  const order: Record<Colour, number> = { red: 0, amber: 1, grey: 2, green: 3 };
+  const order: Record<Colour, number> = { red: 0, blue: 1, amber: 2, grey: 3, green: 4 };
   return {
     reportDay, dataDay, verdict, counts, today, yesterday: totalsOn(addDays(dataDay, -1)), week,
     // within a colour: the biggest spend first (that is where the money is)

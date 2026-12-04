@@ -28,10 +28,10 @@ export function cleanLead(i: any): { ok: true; phone: string; name: string; turn
 /** The rate file of Marketplace Calculator: platforms > categories > sub categories > [product names, regular tier, mall tier]. */
 export interface FeeData { updated: string; tiers: number[][]; platforms: Record<string, { cats: Array<[string, Array<[string, Array<[string, number, number]>]>]> }> }
 
-const FEE_WORDS = /komisi|biaya|admin|potongan|fee|persen|tarif/i;
+const FEE_WORDS = /komisi|biaya|admin|potongan|fee|persen|tarif|佣金|费率|手续费|扣费/i;
 const SKIP = new Set(['berapa', 'komisi', 'biaya', 'admin', 'potongan', 'shopee', 'tiktok', 'shop', 'tokopedia', 'hari', 'ini', 'untuk', 'produk', 'kategori', 'jualan', 'jual', 'saya', 'aku', 'kak', 'fefe', 'yang', 'dan', 'atau', 'kalau', 'mall', 'star', 'toko', 'persen', 'sekarang', 'dong', 'sih', 'tarif', 'fee', 'dari']);
 
-const NEWS_WORDS = /kondisi|berita|terbaru|terkini|hari ini|minggu ini|bulan ini|tren|update|news|today|latest|this week/i;
+const NEWS_WORDS = /kondisi|berita|terbaru|terkini|hari ini|minggu ini|bulan ini|tren|update|news|today|latest|this week|今天|最新|最近|现状|新闻|动态|本周/i;
 export const asksNews = (text: string) => NEWS_WORDS.test(text) && !FEE_WORDS.test(text);
 
 export const asksAboutFees = (text: string) => FEE_WORDS.test(text);
@@ -57,12 +57,12 @@ export function findFees(data: FeeData, question: string, limit = 12): string[] 
   return hits.sort((a, b) => b.score - a.score).slice(0, limit).map((h) => h.line);
 }
 
-export function webPrompt(i: { persona: string; company: string; knowledge: string; turns: WebTurn[]; fees: string[]; feeDate: string | null; today: string; english: boolean }): { system: string; prompt: string } {
+export function webPrompt(i: { persona: string; company: string; knowledge: string; turns: WebTurn[]; fees: string[]; feeDate: string | null; today: string; english: boolean; chinese?: boolean }): { system: string; prompt: string } {
   const system = [
     `Kamu ${i.persona}, asisten virtual tim ${i.company}, yang menjawab pengunjung website. Hari ini ${i.today}.`,
     '',
     'GAYA',
-    i.english ? '- Answer in English, friendly and plain.' : '- Bahasa Indonesia sehari-hari, hangat, panggil "kak".',
+    i.chinese ? '- 用简体中文回答，亲切、直白。费率表里的类目是印尼语：如果找不到商品，请访客给出印尼语的商品名称或类目。' : i.english ? '- Answer in English, friendly and plain.' : '- Bahasa Indonesia sehari-hari, hangat, panggil "kak".',
     '- Singkat: paling banyak 5 kalimat atau 4 baris pendek. Tanpa Markdown, tanpa tanda bintang.',
     '- Bantu dulu, jangan jualan. Sebut layanan kami hanya kalau pengunjung bertanya atau memang membutuhkannya.',
     '',

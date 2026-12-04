@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const ip = ipOf(req);
   if (!chatPerMinute(ip) || !chatPerDay(ip) || !chatAll('all')) return reply(req, { error: 'limit' }, 429);
   try {
-    const out = await answerWeb(turns, body?.lang === 'en');
+    const out = await answerWeb(turns, body?.lang === 'en', body?.lang === 'zh');
     return out ? reply(req, out) : reply(req, { error: 'off' }, 503);
   } catch (e) {
     console.error('web fefe failed', e);

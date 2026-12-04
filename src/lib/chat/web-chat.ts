@@ -49,7 +49,7 @@ async function searched(system: string, prompt: string, must = false): Promise<{
   return { text: text.trim(), sources: [...urls].slice(0, 3) };
 }
 
-export async function answerWeb(turns: WebTurn[], english: boolean): Promise<{ reply: string; sources: string[] } | null> {
+export async function answerWeb(turns: WebTurn[], english: boolean, chinese = false): Promise<{ reply: string; sources: string[] } | null> {
   const bot = await salesBot();
   if (!bot) return null;
   const visitor = turns.filter((t) => t.from === 'visitor').map((t) => t.text);
@@ -58,7 +58,7 @@ export async function answerWeb(turns: WebTurn[], english: boolean): Promise<{ r
   const rows = data ? findFees(data, findFees(data, last).length ? last : visitor.slice(-2).join(' ')) : [];
   const { system, prompt } = webPrompt({
     persona: bot.cfg.persona_name, company: bot.cfg.company_name, knowledge: await loadKnowledge(bot.device.workspace_id),
-    turns, fees: rows, feeDate: data?.updated ?? null, english,
+    turns, fees: rows, feeDate: data?.updated ?? null, english, chinese,
     today: new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' }).format(new Date()),
   });
   let out: { text: string; sources: string[] };

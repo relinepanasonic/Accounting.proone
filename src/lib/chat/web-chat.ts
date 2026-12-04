@@ -4,7 +4,8 @@ import { createAdminClient } from '@/lib/api/supabase-admin';
 import { askBotModel } from '@/lib/wa/bot/model';
 import { loadKnowledge } from './bible';
 import { autoStage } from './pipeline';
-import { asksAboutFees, asksNews, findFees, webPrompt, type FeeData, type WebTurn } from './web-chat-rules';
+import { alertPeople } from '@/lib/wa/team-alerts';
+import { asksAboutFees, asksNews, findFees, makeLimiter, wantsToBuy, webPrompt, type FeeData, type WebTurn } from './web-chat-rules';
 
 const FEES_URL = 'https://profesoronline.id/calculator/fees.json';
 let feeCache: { at: number; data: FeeData } | null = null;
@@ -96,7 +97,8 @@ export async function saveWebLead(lead: { phone: string; name: string; turns: We
   }
 
   const asked = lead.turns.filter((t) => t.from === 'visitor').map((t) => `- ${t.text}`).join('\n');
-  const body = `[Dari chat website, nomor belum diverifikasi]\nNama: ${lead.name || '-'}\nSetuju dihubungi lewat WhatsApp.\nYang ditanyakan:\n${asked || '- (belum bertanya)'}`.slice(0, 1500);
+  const buy = wantsToBuy(lead.turns);
+  const body = `[Dari chat website${buy ? ', SIAP BAYAR' : ''}, nomor belum diverifikasi]\nNama: ${lead.name || '-'}\nSetuju dihubungi lewat WhatsApp.\nYang ditanyakan:\n${asked || '- (belum bertanya)'}`.slice(0, 1500);
   const { error: mErr } = await db.from('wa_messages').insert({
     workspace_id: ws, group_id: groupId, sender_phone: lead.phone, sender_name: lead.name || null, body, is_from_me: false,
     dedupe_key: `webchat:${crypto.randomUUID()}`, sent_at: now, source: 'webhook', raw: { webchat: true },
@@ -106,5 +108,28 @@ export async function saveWebLead(lead: { phone: string; name: string; turns: We
 
   // only a number with no chat yet becomes a pipeline lead by itself: an existing customer's deal is not touched by an unverified form
   if (isNew) await autoStage(ws, groupId, lead.phone, { text: '', lead: { name: lead.name || `Website ${lead.phone.slice(-4)}` } });
+
+  if (buy) {
+    // money is handled by a person: the bot stays quiet in this chat, and the founders get a WhatsApp alert (the numbers the BOD report goes to)
+    await db.from('wa_bot_chats').upsert({ group_id: groupId, workspace_id: ws, status: 'human', reason: 'Website: siap bayar', updated_at: now }, { onConflict: 'group_id' }).then(() => undefined, () => undefined);
+    // awaited: on a serverless function work left running after the reply can be cut off. alertPeople never throws.
+    if (buyAlerts('all')) await alertPeople(ws, BUY_ALERT_TO, buyAlertText(lead, asked));
+  }
   return true;
+}
+
+/** Who hears about a visitor who wants to pay, and at most how many such alerts a day (the form is public: this caps a prank). */
+const BUY_ALERT_TO = ['Nico', 'Herlan'];
+const buyAlerts = makeLimiter(20, 86400000);
+
+export function buyAlertText(lead: { phone: string; name: string }, asked: string): string {
+  return [
+    'Fefe website: calon pembeli SIAP BAYAR',
+    `Nama: ${lead.name || '-'}`,
+    `WhatsApp: wa.me/${lead.phone} (belum diverifikasi, sapa dulu dan pastikan dia yang mengisi)`,
+    'Yang ditanyakan:',
+    asked || '- (belum bertanya)',
+    '',
+    'Chatnya ada di inbox sales, bot sudah berhenti di chat ini. Kirim link atau rekening resmi setelah nomornya dipastikan.',
+  ].join('\n').slice(0, 1500);
 }

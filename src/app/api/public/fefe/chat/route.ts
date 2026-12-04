@@ -1,5 +1,5 @@
 import { answerWeb } from '@/lib/chat/web-chat';
-import { cleanTurns } from '@/lib/chat/web-chat-rules';
+import { cleanTurns, wantsToBuy } from '@/lib/chat/web-chat-rules';
 import { allowedOrigin, chatAll, chatPerDay, chatPerMinute, ipOf, readJson, reply } from '../shared';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +17,8 @@ export async function POST(req: Request) {
   if (!chatPerMinute(ip) || !chatPerDay(ip) || !chatAll('all')) return reply(req, { error: 'limit' }, 429);
   try {
     const out = await answerWeb(turns, body?.lang === 'en', body?.lang === 'zh');
-    return out ? reply(req, out) : reply(req, { error: 'off' }, 503);
+    // buy: the widget opens the WhatsApp number form at once, so a person can take the payment
+    return out ? reply(req, { ...out, buy: wantsToBuy(turns) }) : reply(req, { error: 'off' }, 503);
   } catch (e) {
     console.error('web fefe failed', e);
     return reply(req, { error: 'unavailable' }, 502);

@@ -4,7 +4,7 @@ import { createAdminClient } from '@/lib/api/supabase-admin';
 import { askBotModel } from '@/lib/wa/bot/model';
 import { loadKnowledge } from './bible';
 import { autoStage } from './pipeline';
-import { asksAboutFees, findFees, webPrompt, type FeeData, type WebTurn } from './web-chat-rules';
+import { asksAboutFees, asksNews, findFees, webPrompt, type FeeData, type WebTurn } from './web-chat-rules';
 
 const FEES_URL = 'https://profesoronline.id/calculator/fees.json';
 let feeCache: { at: number; data: FeeData } | null = null;
@@ -29,10 +29,12 @@ async function salesBot() {
   return (cfg as any)?.enabled ? { device, cfg: cfg as { persona_name: string; company_name: string } } : null;
 }
 
-async function searched(system: string, prompt: string): Promise<{ text: string; sources: string[] }> {
+/** `must`: the model has to search (a question about what is happening now; left to itself it answers from memory). */
+async function searched(system: string, prompt: string, must = false): Promise<{ text: string; sources: string[] }> {
   const res = await new Anthropic({ timeout: 35000, maxRetries: 0 }).messages.create({
     model: 'claude-haiku-4-5', max_tokens: 900, system,
     tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }],
+    ...(must ? { tool_choice: { type: 'tool' as const, name: 'web_search' } } : {}),
     messages: [{ role: 'user', content: prompt }],
   });
   // only the text after the last search result is the answer
@@ -60,7 +62,11 @@ export async function answerWeb(turns: WebTurn[], english: boolean): Promise<{ r
     today: new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' }).format(new Date()),
   });
   let out: { text: string; sources: string[] };
-  try { out = await searched(system, prompt); }
+  try {
+    out = asksNews(last)
+      ? await searched(system, prompt, true).catch((e) => { console.error('web fefe forced search failed', e); return searched(system, prompt); })
+      : await searched(system, prompt);
+  }
   catch (e) {
     console.error('web fefe search failed', e);
     const plain = await askBotModel(`${system}\n\nPencarian web sedang tidak tersedia: jangan menyebut berita terbaru.`, prompt, { json: false });

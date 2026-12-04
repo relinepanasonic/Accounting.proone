@@ -85,11 +85,7 @@ export function webPrompt(i: { persona: string; company: string; knowledge: stri
   const chat = i.turns.map((t) => `${t.from === 'visitor' ? 'Pengunjung' : i.persona}: ${t.text}`).join('\n');
   const last = [...i.turns].reverse().find((t) => t.from === 'visitor')?.text ?? '';
   const search = asksNews(last) ? `  (Pertanyaan terakhir soal keadaan terkini: cari di web dulu, berita sekitar ${i.today}, baru jawab.)` : '';
-  return { system, prompt: `Percakapan di website sejauh ini:\n${chat}${search}\n\nTulis jawaban ${i.persona} berikutnya saja.${i.chinese ? '
-
-重要：整段回答必须用简体中文，不要用印尼语（商品类目名称和品牌名除外）。称呼访客为“您”。' : i.english ? '
-
-IMPORTANT: write the whole reply in English.' : ''}` };
+  return { system, prompt: `Percakapan di website sejauh ini:\n${chat}${search}\n\nTulis jawaban ${i.persona} berikutnya saja.${i.chinese ? '\n\n重要：整段回答必须用简体中文，不要用印尼语（商品类目名称和品牌名除外）。称呼访客为“您”。' : i.english ? '\n\nIMPORTANT: write the whole reply in English.' : ''}` };
 }
 
 /** A small in-memory limit per key. Per server instance only: it slows abuse, it does not stop a determined one. */

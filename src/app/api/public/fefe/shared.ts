@@ -1,7 +1,7 @@
 import { makeLimiter } from '@/lib/chat/web-chat-rules';
 
 /** Only our own website may call these from a browser. Set FEFE_WEB_ORIGINS (comma separated) when the domain changes. */
-const ORIGINS = (process.env.FEFE_WEB_ORIGINS || 'https://profesoronline.id,https://www.profesoronline.id,https://profesoronline-web.vercel.app')
+const ORIGINS = (process.env.FEFE_WEB_ORIGINS || 'https://professoronline.id,https://www.professoronline.id,https://profesoronline.id,https://www.profesoronline.id,https://profesoronline-web.vercel.app')
   .split(',').map((s) => s.trim()).filter(Boolean);
 
 export const allowedOrigin = (req: Request) => ORIGINS.includes(req.headers.get('origin') || '');

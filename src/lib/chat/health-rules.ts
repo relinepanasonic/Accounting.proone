@@ -19,14 +19,20 @@ export type DeviceRole = 'sales' | 'admin';
 /** How the team calls each number. */
 export const DEVICE_LABEL: Record<DeviceRole, string> = { sales: 'Fefe (the sales number)', admin: 'Oli (the admin number)' };
 
-export interface Health { ok: boolean; reason: 'disconnected' | 'silent' | null; silentHours: number | null; text: string }
+export interface Health { ok: boolean; reason: 'disconnected' | 'silent' | 'ping' | 'send' | null; silentHours: number | null; text: string }
 
-export function healthOf(i: { now: Date; lastIncomingAt: string | null; deviceStatus: string | null; role?: DeviceRole }): Health {
+export function healthOf(i: { now: Date; lastIncomingAt: string | null; deviceStatus: string | null; role?: DeviceRole; pingFailed?: boolean; sendError?: string | null }): Health {
   const role = i.role ?? 'sales';
   const label = DEVICE_LABEL[role];
   const silentHours = i.lastIncomingAt ? Math.max(0, (i.now.getTime() - new Date(i.lastIncomingAt).getTime()) / 3600000) : null;
   if (i.deviceStatus && i.deviceStatus.startsWith('disconnect')) {
     return { ok: false, reason: 'disconnected', silentHours, text: `${label} is DISCONNECTED in Fonnte, so ${role === 'sales' ? 'no new chat reaches the dashboard' : 'no group message or report goes through this number'}. Open Fonnte, press Connect on the device and scan the QR code with that phone.` };
+  }
+  if (role === 'sales' && i.pingFailed) {
+    return { ok: false, reason: 'ping', silentHours, text: `A test message from Oli did not reach the dashboard (sent twice), so chats to ${label} may be lost. Check the device in Fonnte (connected, webhook on, Personal on).` };
+  }
+  if (role === 'admin' && i.sendError) {
+    return { ok: false, reason: 'send', silentHours, text: `${label} could not send the test message: ${i.sendError}. Check the device and its quota in Fonnte.` };
   }
   // only the sales number is judged by silence: its chats are the leads
   if (role === 'sales' && workingHours(i.now) && (silentHours === null || silentHours >= SILENT_HOURS)) {

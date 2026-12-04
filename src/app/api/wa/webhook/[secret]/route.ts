@@ -5,6 +5,8 @@ import { deviceBySecret, ingestMessage } from '@/lib/wa/ingest';
 import { afterSalesMessage } from '@/lib/chat/inbound';
 import { handleSalesGroupMessage } from '@/lib/chat/group-consultant';
 import { isLidDuplicate, removeLidTwin } from '@/lib/wa/lid-twin';
+import { pingCodeOf } from '@/lib/chat/ping-rules';
+import { recordPingSeen } from '@/lib/chat/ping';
 
 export const dynamic = 'force-dynamic';
 // The sales bot runs after the answer to Fonnte, inside this same function: it needs room for the model call (at most ~35 s) and the send.
@@ -43,6 +45,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ secret: st
     if (!parsed) {
       await logCall(device, 'ignored', Object.keys(payload).length ? 'no text or media, or no device/sender' : 'empty body', contentType, payload);
       return NextResponse.json({ ok: true, ignored: true }, { headers: NO_STORE });
+    }
+
+    // Oli's connection test: noted as arrived, and nothing else (no chat, no lead, no answer).
+    const ping = device.role === 'sales' && !parsed.isGroup ? pingCodeOf(parsed.body) : null;
+    if (ping) {
+      await recordPingSeen(device.workspace_id, ping);
+      await logCall(device, 'ignored', 'connection test from Oli', contentType, null);
+      return NextResponse.json({ ok: true, ping: true }, { headers: NO_STORE });
     }
 
     // The sales number may sit in seller groups where Fefe answers questions. A group message on it is NEVER saved (not the text, not the members' numbers):

@@ -3,6 +3,7 @@ import { fetchDeviceStatus } from '@/lib/wa/fonnte-device';
 import { alertPeople } from '@/lib/wa/team-alerts';
 import { memo } from './cache';
 import { DEVICE_LABEL, healthOf, shouldAlert, type DeviceRole, type Health } from './health-rules';
+import { pingFailing } from './ping-rules';
 
 /**
  * Are our WhatsApp numbers delivering? Fefe (the sales number) and Oli (the admin number) are each asked from Fonnte whether the device is connected; the sales
@@ -23,6 +24,9 @@ async function compute(ws: string, now: Date): Promise<HealthReport> {
   const db = createAdminClient();
   const devs = await devicesOf(ws);
   const out: DeviceHealth[] = [];
+  const { data: ping } = await db.from('wa_bot_config').select('ping_state, ping_seen').eq('workspace_id', ws).maybeSingle();
+  const pingFailed = pingFailing((ping as any)?.ping_state, (ping as any)?.ping_seen);
+  const sendError = ((ping as any)?.ping_state?.sendError ?? null) as string | null;
   for (const role of ['sales', 'admin'] as DeviceRole[]) {
     const mine = devs.filter((d) => d.role === role);
     if (!mine.length) continue;
@@ -33,7 +37,7 @@ async function compute(ws: string, now: Date): Promise<HealthReport> {
     }
     const dev = await fetchDeviceStatus({ token: TOKEN[role]() });
     const deviceStatus = dev.ok ? dev.status : null;
-    out.push({ ...healthOf({ now, lastIncomingAt, deviceStatus, role }), role, label: DEVICE_LABEL[role], deviceStatus, deviceError: dev.ok ? null : dev.error, lastIncomingAt });
+    out.push({ ...healthOf({ now, lastIncomingAt, deviceStatus, role, pingFailed, sendError }), role, label: DEVICE_LABEL[role], deviceStatus, deviceError: dev.ok ? null : dev.error, lastIncomingAt });
   }
   const bad = out.filter((d) => !d.ok);
   const sales = out.find((d) => d.role === 'sales');

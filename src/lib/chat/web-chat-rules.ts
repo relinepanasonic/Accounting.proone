@@ -31,6 +31,9 @@ export interface FeeData { updated: string; tiers: number[][]; platforms: Record
 const FEE_WORDS = /komisi|biaya|admin|potongan|fee|persen|tarif/i;
 const SKIP = new Set(['berapa', 'komisi', 'biaya', 'admin', 'potongan', 'shopee', 'tiktok', 'shop', 'tokopedia', 'hari', 'ini', 'untuk', 'produk', 'kategori', 'jualan', 'jual', 'saya', 'aku', 'kak', 'fefe', 'yang', 'dan', 'atau', 'kalau', 'mall', 'star', 'toko', 'persen', 'sekarang', 'dong', 'sih', 'tarif', 'fee', 'dari']);
 
+const NEWS_WORDS = /kondisi|berita|terbaru|terkini|hari ini|minggu ini|bulan ini|tren|update|news|today|latest|this week/i;
+export const asksNews = (text: string) => NEWS_WORDS.test(text) && !FEE_WORDS.test(text);
+
 export const asksAboutFees = (text: string) => FEE_WORDS.test(text);
 
 /** The rows of the rate file that match the words of the question, as lines Fefe may quote. Best matches first. */
@@ -65,7 +68,7 @@ export function webPrompt(i: { persona: string; company: string; knowledge: stri
     '',
     'ATURAN',
     '- Topikmu: e-commerce dan marketplace Indonesia (Shopee, TikTok Shop, Tokopedia, Lazada), iklan, biaya, kampanye, aturan penjual. Di luar itu, tolak dengan ramah.',
-    '- Untuk berita atau perubahan terbaru: cari di web dulu, sebut kapan kejadiannya, dan jangan mengarang. Kalau tidak menemukan sumber, katakan belum tahu.',
+    '- Untuk pertanyaan tentang kondisi, berita, tren atau perubahan e-commerce: WAJIB cari di web dulu sebelum menjawab, jangan dari ingatan. Angka dan kejadian hanya dari hasil pencarian itu, sebut bulan dan tahunnya, dan kalau yang ditemukan sudah lama, bilang itu data lama. Jawab isi beritanya saja, tanpa promosi layanan. Kalau tidak menemukan sumber, katakan belum tahu.',
     '- Untuk angka biaya admin atau komisi: HANYA dari TABEL BIAYA di bawah, sebut tanggal datanya. Kalau kosong atau produknya tidak jelas, minta nama produk atau kategorinya. Jangan menebak persen.',
     '- Biaya admin bukan satu-satunya potongan (ada biaya proses pesanan dan program), katakan itu bila menyebut persen.',
     '- Harga layanan kami HANYA dari PENGETAHUAN. Jangan menjanjikan hasil.',
@@ -80,7 +83,9 @@ export function webPrompt(i: { persona: string; company: string; knowledge: stri
     i.knowledge.trim().slice(0, 12000) || '(belum ada)',
   ].join('\n');
   const chat = i.turns.map((t) => `${t.from === 'visitor' ? 'Pengunjung' : i.persona}: ${t.text}`).join('\n');
-  return { system, prompt: `Percakapan di website sejauh ini:\n${chat}\n\nTulis jawaban ${i.persona} berikutnya saja.` };
+  const last = [...i.turns].reverse().find((t) => t.from === 'visitor')?.text ?? '';
+  const search = asksNews(last) ? `  (Pertanyaan terakhir soal keadaan terkini: cari di web dulu, berita sekitar ${i.today}, baru jawab.)` : '';
+  return { system, prompt: `Percakapan di website sejauh ini:\n${chat}${search}\n\nTulis jawaban ${i.persona} berikutnya saja.` };
 }
 
 /** A small in-memory limit per key. Per server instance only: it slows abuse, it does not stop a determined one. */

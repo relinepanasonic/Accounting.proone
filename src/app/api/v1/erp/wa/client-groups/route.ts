@@ -37,7 +37,7 @@ export async function GET(request: Request) {
 
     const year = new Date(Date.now() + 7 * 3600000).getUTCFullYear();
     const [perf, resolve] = await Promise.all([
-      loadStorePerformance({ from: `${year - 1}-12-01`, to: `${year}-12-31` }, { userId: null, role: 'founder' }),
+      loadStorePerformance({ from: `${year - 1}-12-01`, to: `${year}-12-31` }, { userId: null, role: 'founder' }, { fresh: url.searchParams.get('fresh') === '1' }),
       loadStoreResolver(ws),
     ]);
 
@@ -45,8 +45,9 @@ export async function GET(request: Request) {
     const rows: Array<{ store: string; client: string; group: string | null; erpUrl: string }> = [];
     for (const r of perf.rows) {
       if (r.source !== source) continue;
-      // the workspace name Reline sends ("Reline"), as the feed says it or as the report labels it
-      if (workspace && norm(r.workspace) !== norm(workspace) && norm(workspaceLabel(r.source, r.workspace)) !== norm(workspace)) continue;
+      // the workspace Reline sends ("Reline", "Reline Project 1.0", "Alpha Project"...): the same company label the report uses (Reline / Alpha / Lighting Solution),
+      // so a store whose feed workspace is empty or spelled differently is still found
+      if (workspace && norm(workspaceLabel(r.source, r.workspace)) !== norm(workspaceLabel(r.source, workspace)) && norm(r.workspace) !== norm(workspace)) continue;
       const key = storeKeyOf(r);
       if (seen.has(key)) continue;
       seen.add(key);

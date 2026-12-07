@@ -238,7 +238,7 @@ export function PayrollCalculator({
       }
       if (nextStatus) updateField(r.userId, 'status', nextStatus);
       updateField(r.userId, 'saved', true);
-      setFeedback({ type: 'ok', text: `Payroll ${r.employeeName} (${payrollMonth}) tersimpan.` });
+      setFeedback(res.warning ? { type: 'err', text: res.warning } : { type: 'ok', text: `Payroll ${r.employeeName} (${payrollMonth}) tersimpan.${res.expenseMade ? ' Expense gaji dibuat di Expenses: cocokkan dengan baris bank di Bank Reconcile.' : ''}` });
       router.refresh();
     });
   };

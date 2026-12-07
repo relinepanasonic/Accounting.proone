@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { getAuthenticatedWorkspaceContext } from '@/lib/auth/workspace-context';
 import { isHrdBodRole, isMissingHrdTableError } from '@/lib/hrd/types';
+import { createExpense, updateExpense } from '@/app/actions/expenses';
 
 export interface SavePayrollRunInput {
   userId: string;
@@ -34,7 +35,7 @@ export interface SavePayrollRunInput {
 
 export async function saveStaffPayrollRun(
   input: SavePayrollRunInput
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; warning?: string; expenseMade?: boolean }> {
   try {
     const supabase = await createClient();
     const ctx = await getAuthenticatedWorkspaceContext(supabase);
@@ -109,8 +110,32 @@ export async function saveStaffPayrollRun(
       };
     }
 
+    // An approved or paid run is a salary to pay: it becomes an expense (bill) in Expenses, so the bank line is matched to it in Bank Reconcile
+    // and nobody types the salary again. One expense per run; a later change of the net salary updates it while it is not reconciled.
+    let warning: string | undefined;
+    let expenseMade = false;
+    if (input.status !== 'draft' && netSalary > 0) {
+      try {
+        const { data: run } = await db.from('hrd_payroll_runs').select('id, expense_id').eq('workspace_id', ctx.activeWorkspaceId).eq('user_id', input.userId).eq('payroll_month', input.payrollMonth).maybeSingle();
+        const { data: prof } = await db.from('employee_profiles').select('bank_account_name').eq('workspace_id', ctx.activeWorkspaceId).eq('user_id', input.userId).maybeSingle();
+        const vendor = String(prof?.bank_account_name || input.employeeName || 'Staff').trim().toUpperCase();
+        const shortName = String(input.employeeName || '').trim().split(/\s+/)[0] || 'Staff';
+        const payload = { vendor, category: '6010 - Salaries, Wages & Benefits', dueDate: `${input.payrollMonth}-25`, amount: netSalary, notes: `Gaji ${shortName}` };
+        if (run && !run.expense_id) {
+          const made = await createExpense(payload);
+          if (made?.id) { await db.from('hrd_payroll_runs').update({ expense_id: made.id }).eq('id', run.id); expenseMade = true; }
+        } else if (run?.expense_id) {
+          const { data: tx } = await db.from('transactions').select('id, amount, reconciled').eq('id', run.expense_id).maybeSingle();
+          if (tx && !tx.reconciled && Math.round(Number(tx.amount)) !== netSalary) await updateExpense(run.expense_id, payload);
+        }
+      } catch (e: any) {
+        warning = `Payroll saved, but the expense could not be made: ${e?.message || 'unknown error'}. Run supabase/migrations/20261208_payroll_expense_link.sql if you have not.`;
+      }
+      revalidatePath('/expenses');
+    }
+
     revalidatePath('/payroll');
-    return { success: true };
+    return { success: true, warning, expenseMade };
   } catch (e: any) {
     return { success: false, error: e?.message || 'Failed to save payroll calculation.' };
   }

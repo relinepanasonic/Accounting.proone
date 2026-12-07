@@ -81,7 +81,7 @@ export async function createExpense(payload: CreateExpensePayload) {
   revalidatePath('/expenses');
   revalidatePath('/assets');
   revalidatePath('/');
-  return { success: true };
+  return { success: true, id: txData.id as string };
 }
 
 export async function updateExpense(id: string, payload: CreateExpensePayload) {

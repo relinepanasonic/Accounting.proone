@@ -27,3 +27,13 @@ describe('bank book links', () => {
     expect(m.size).toBe(1);
   });
 });
+
+describe('one record, one bank line', () => {
+  it('four equal lines of one day take four different records, the rest stay unmatched', () => {
+    const rec = (id: string, who: string) => ({ kind: 'transaction' as const, id, bankReference: `BANK-REF:2026-11-25:-2500000:${who}` });
+    const lines = ['LATIFAH', 'NOVELITA', 'DEVY', 'FENI'].map((n, i) => ({ id: `l${i}`, date: '2026-11-25', amount: -2500000, counterparty: n }));
+    const m = matchLines(lines, [rec('t1', 'LATIFAH NUR SHOLEK')]);
+    expect(Array.from(m.values()).map((r) => r.id)).toEqual(['t1']); // only one line gets the one expense
+    expect(m.get('l0')?.id).toBe('t1');                              // and it is the one whose name fits
+  });
+});

@@ -37,7 +37,12 @@ export async function linkReconciled(db: Db, workspaceId: string, bankAccountId?
   ];
   // A payment transaction and its invoice carry the same reference: the payment wins, the invoice is reached through it.
   const paymentInvoiceIds = new Set(records.filter((r) => r.kind === 'transaction' && r.invoiceId).map((r) => r.invoiceId as string));
-  const usable = records.filter((r) => !(r.kind === 'invoice' && paymentInvoiceIds.has(r.id)));
+  // A record belongs to ONE bank line: one that is already linked to a line (this upload or an earlier one) is never given to another line.
+  // (Four 2.500.000 salary lines all took the same "Gaji Tifa" expense, so three people looked reconciled without an expense of their own.)
+  const { data: taken } = await db.from('bank_statement_lines').select('transaction_id, invoice_id').eq('workspace_id', workspaceId).or('transaction_id.not.is.null,invoice_id.not.is.null').limit(50000);
+  const takenIds = new Set<string>();
+  for (const t of taken || []) { if (t.transaction_id) takenIds.add(t.transaction_id); if (t.invoice_id) takenIds.add(t.invoice_id); }
+  const usable = records.filter((r) => !(r.kind === 'invoice' && paymentInvoiceIds.has(r.id)) && !takenIds.has(r.id));
 
   const matches = matchLines(lines.map((l: any) => ({ id: l.id, date: String(l.date).slice(0, 10), amount: Number(l.amount), counterparty: l.counterparty || l.description || '' })), usable);
   let linked = 0;

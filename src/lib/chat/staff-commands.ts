@@ -119,7 +119,7 @@ export async function handleStaffMessage(ws: string, groupId: string, waId: stri
     if (!Object.values(f).some(Boolean)) {
       // not the template: free text ("Hi fefe, masukkan nomor bu Tati brand furniture 0812...") is read by the AI
       const rest = restOf(body);
-      const help = `Hi kak ${who.name}, Fefe siap. Tulis saja permintaannya. Untuk lead baru: "Hi Fefe, masukkan Bu Tati, brand furniture, 0812...". Untuk mengubah lead: "Hi Fefe ID 1042 pindah ke Warm" (ID klien ada di jawaban Fefe, di kartu Pipeline dan di daftar Client Contact), atau pakai nama tokonya. Untuk mencatat meeting offline: "Hi Fefe, meeting offline dengan Brand X besok jam 14.00 di (lokasi)". Atau pakai format ini:\n\n${TEMPLATE}\n\nPipeline: ${STAGE_CHOICES}.`;
+      const help = `Hi kak ${who.name}, Fefe siap. Tulis saja permintaannya. Untuk lead baru: "Hi Fefe, masukkan Bu Tati, brand furniture, 0812...". Untuk mengubah lead: "Hi Fefe ID 1042 pindah ke Warm" (ID klien ada di jawaban Fefe, di kartu Pipeline dan di daftar Client Contact), atau pakai nama tokonya. Untuk mencatat meeting offline: "Hi Fefe, meeting offline dengan Brand X besok jam 14.00 di (lokasi)". Mau mengundang orang lain? Tulis email-nya di pesan itu juga, boleh lebih dari satu. Atau pakai format ini:\n\n${TEMPLATE}\n\nPipeline: ${STAGE_CHOICES}.`;
       if (rest.length < 6) return void (await say_(help));
       let ai: ReturnType<typeof parseAiLead> = null;
       try {

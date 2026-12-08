@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('@/lib/api/supabase-admin', () => ({ createAdminClient: () => ({}) }));
 vi.mock('@/lib/wa/bot/model', () => ({ askBotModel: vi.fn() }));
 import { looksLikeMeeting, parseMeetingAi, parseMeetingTemplate } from './pa';
+import { guestsIn } from './pa-rules';
 
 const NOW = new Date('2026-11-18T03:00:00Z');       // 10:00 WIB, Wednesday 18 Nov 2026
 
@@ -32,6 +33,26 @@ describe('a meeting told to Fefe', () => {
   });
   it('and ones that do not', () => {
     for (const t of ['Hi Fefe masukkan Bu Tati brand furniture 0812', 'Hi Fefe ID 1042 pindah ke Warm', 'meeting tadi lancar', 'besok libur']) expect(looksLikeMeeting(t)).toBe(false);
+  });
+});
+
+describe('other people to invite', () => {
+  it('one or many emails, written anywhere, without doubles', () => {
+    const g = guestsIn('Hi Fefe, meeting dengan Brand X besok jam 14.00, undang Budi@Gmail.com, sari.w@perusahaan.co.id dan budi@gmail.com.');
+    expect(g.emails).toEqual(['budi@gmail.com', 'sari.w@perusahaan.co.id']);
+    expect(g.bad).toEqual([]);
+    expect(g.rest).not.toContain('@');
+  });
+  it('the template with a list of emails, also on their own lines', () => {
+    const nl = String.fromCharCode(10);
+    const g = guestsIn(['Hi Fefe', 'Saya ada meeting dengan', 'Brand: Kidsmom', 'tanggal: 19 Nov 26', 'jam: 14.00', 'email undangan:a@gmail.com; b@gmail.com', '*c@gmail.com*', 'Tolong masukkan ke calendar'].join(nl));
+    expect(g.emails).toEqual(['a@gmail.com', 'b@gmail.com', 'c@gmail.com']);
+    expect(parseMeetingTemplate(g.rest, NOW)).toMatchObject({ withWhom: 'Kidsmom' });
+  });
+  it('a broken address is reported, an @ used for a place is left alone', () => {
+    const g = guestsIn('ketemu besok jam 10 @ Kopi Kenangan, undang budi@gmail');
+    expect(g.emails).toEqual([]); expect(g.bad).toEqual(['budi@gmail']);
+    expect(g.rest).toContain('@ Kopi Kenangan');
   });
 });
 

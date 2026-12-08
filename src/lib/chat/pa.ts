@@ -11,13 +11,13 @@ import { dealCode } from './deal-edit-rules';
 import { clientNoIn, codeIn, findMatches } from './staff-lead';
 import { confirmQuestion, needsConfirm, toCandidate } from './staff-confirm-rules';
 import { savePending } from './staff-pending';
-import { dmyShort, hmDot, inQuietHours, isoJakarta, momAskText, momDue, MOM_SYSTEM, pastText, readMomReply, whenOf, type MeetingAsk } from './pa-rules';
+import { dmyShort, guestsIn, hmDot, inQuietHours, isoJakarta, MAX_GUESTS, momAskText, momDue, MOM_SYSTEM, pastText, readMomReply, whenOf, type MeetingAsk } from './pa-rules';
 
 /**
  * Fefe as a personal assistant for the sales team and Herlan.
  *   1. An OFFLINE meeting told to Fefe by WhatsApp ("Hi Fefe, meeting offline dengan Brand X besok jam 14.00 di ...") goes on the team's Google Calendar (the one
  *      that is connected) with the person as a guest, so it lands in their own Google Calendar too; it is put in the ERP's Meetings, and the lead moves to
- *      the pipeline stage "Meeting Offline".
+ *      the pipeline stage "Meeting Offline". Emails written in the message are invited too (Google emails each of them).
  *   2. An hour after ANY meeting ends (online or offline), Fefe asks the owner for the meeting notes (MoM) by WhatsApp, tidies the answer, and keeps it in the
  *      ERP Meetings, the deal's notes and the chat's team notes. The lead moves to Meeting Done.
  * Everything is sent from the sales number, so the answer comes back to the same chat. Nobody is asked at night.
@@ -78,7 +78,7 @@ async function moveToOffline(dealId: string): Promise<string | null> {
  * Puts an offline meeting in the calendars and the ERP. `clientId`/`dealId` = the lead it is about (made by the caller when there was none).
  * Returns the answer to the person.
  */
-export async function bookOffline(ws: string, who: Who, a: { clientId: string | null; dealId: string | null; clientName: string; ask: MeetingAsk }): Promise<string> {
+export async function bookOffline(ws: string, who: Who, a: { clientId: string | null; dealId: string | null; clientName: string; ask: MeetingAsk; guests?: string[]; badGuests?: string[] }): Promise<string> {
   const db = createAdminClient();
   const { start, minutes, place } = a.ask;
   const end = new Date(start.getTime() + minutes * 60000);
@@ -86,13 +86,16 @@ export async function bookOffline(ws: string, who: Who, a: { clientId: string | 
   const ownerId = userIds[0] ?? null;
   const email = await emailOf(ws, who);
   const when = `${dmyShort(start)} jam ${hmDot(start)}`;
+  // the others to invite; the sender is invited anyway, so their own address is not counted twice
+  const others = (a.guests ?? []).filter((g) => g !== email?.toLowerCase());
+  const guests = others.slice(0, MAX_GUESTS);
 
   // the ERP's Meetings (and the Today calendar)
   let visitId: string | null = null;
   if (ownerId) {
     const { data: v, error } = await db.from('lead_visits').insert({
       workspace_id: ws, deal_id: a.dealId, client_id: a.clientId, client_name: a.clientName.slice(0, 120), salesman_id: ownerId, salesman_name: who.name,
-      agenda: ['Meeting offline (dibuat lewat Fefe)', place ? `Lokasi: ${place}` : ''].filter(Boolean).join('. '),
+      agenda: ['Meeting offline (dibuat lewat Fefe)', place ? `Lokasi: ${place}` : '', guests.length ? `Undangan: ${guests.join(', ')}` : ''].filter(Boolean).join('. '),
       visit_at: start.toISOString(), ends_at: end.toISOString(), location: place || null, kind: 'offline',
     }).select('id').single();
     if (error) console.error('offline visit failed', error.message); else visitId = (v as any)?.id ?? null;
@@ -100,14 +103,16 @@ export async function bookOffline(ws: string, who: Who, a: { clientId: string | 
 
   // the team's Google Calendar (the connected one), with the person as a guest: it lands in their own calendar too, no sign-in
   let calendar = '';
+  let invited = false;
   const link = await googleLink(ws).catch(() => null);
   if (!link) calendar = 'Google Calendar belum terhubung (cek di Jadwal), jadi belum masuk kalender.';
   else {
     try {
       const ev = await createEvent(await accessToken(link.refresh_token), link.calendar_id, {
         title: `Meeting offline: ${a.clientName}`, description: [`Dibuat lewat Fefe oleh ${who.name}.`, place ? `Lokasi: ${place}` : ''].filter(Boolean).join('\n'),
-        location: place || null, start, end, attendees: email ? [email] : [], requestId: visitId || `pa-${start.getTime()}-${first(who.name)}`,
+        location: place || null, start, end, attendees: [...(email ? [email] : []), ...guests], requestId: visitId || `pa-${start.getTime()}-${first(who.name)}`,
       });
+      invited = true;
       if (visitId) await db.from('lead_visits').update({ google_event_id: ev.id }).eq('id', visitId);
       calendar = email ? 'Masuk ke kalender tim, dan undangannya dikirim ke Google Calendar kakak.' : 'Masuk ke kalender tim (email kakak belum ada di ERP, jadi undangan pribadi tidak terkirim).';
     } catch (e: any) { console.error('offline google event failed', e); calendar = `Google Calendar menolak: ${String(e?.message || e).slice(0, 100)}.`; }
@@ -126,7 +131,11 @@ export async function bookOffline(ws: string, who: Who, a: { clientId: string | 
     `Siap kak ${who.name}, meeting offline dengan ${a.clientName} sudah Fefe catat.`,
     `   tanggal : ${when} (${minutes} menit)`,
     place ? `   lokasi : ${place}` : '',
-    calendar, stageLine,
+    calendar,
+    guests.length ? `${invited ? 'Undangan juga dikirim ke' : 'Undangan BELUM terkirim ke'}:\n${guests.map((g) => `   - ${g}`).join('\n')}` : '',
+    others.length > guests.length ? `Maksimal ${MAX_GUESTS} undangan, jadi ini tidak diundang: ${others.slice(MAX_GUESTS).join(', ')}.` : '',
+    a.badGuests?.length ? `Ini bukan alamat email yang benar, jadi tidak diundang: ${a.badGuests.join(', ')}.` : '',
+    stageLine,
     visitId ? 'Fefe akan tanya notes meetingnya 1 jam setelah selesai.' : 'Catatan: akun kakak belum terhubung ke ERP, jadi Fefe belum bisa menanyakan notes setelahnya.',
   ].filter(Boolean).join('\n');
 }
@@ -174,12 +183,14 @@ export const looksLikeMeeting = (text: string) => /\b(meeting|ketemu|ketemuan|be
 export interface Override { clientId?: string; clientNo?: number; forceNew?: boolean }
 
 export async function handleMeetingCommand(ws: string, who: Who, body: string, ctx: { waId: string; override?: Override | null }, now = new Date()): Promise<string | null> {
-  const tpl = parseMeetingTemplate(body, now);
+  // the emails are taken out first, so an address is never read as the brand, the place or a Client ID
+  const { emails, bad, rest: text } = guestsIn(body);
+  const tpl = parseMeetingTemplate(text, now);
   let ask: { withWhom: string; pic?: string; start: Date | null; minutes: number; place: string } | null = null;
   if (tpl) ask = tpl;
-  else if (looksLikeMeeting(body)) {
+  else if (looksLikeMeeting(text)) {
     try {
-      const rest = body.replace(/^\s*(hi|hai|halo|hello|hey)\s+fefe\b[\s,.:!-]*/i, '').trim();
+      const rest = text.replace(/^\s*(hi|hai|halo|hello|hey)\s+fefe\b[\s,.:!-]*/i, '').trim();
       const out = await askBotModel(MEETING_AI(now), rest);
       const p = parseMeetingAi(out.text);
       if (p?.meeting) ask = p;
@@ -195,7 +206,7 @@ export async function handleMeetingCommand(ws: string, who: Who, body: string, c
   const { data: clients } = await db.from('clients').select('id, client_no, name, store_name, contact_name, phone').eq('workspace_id', ws).limit(3000);
   const list = (clients || []) as any[];
   let found: any = null; let dealId: string | null = null;
-  const code = codeIn(body); const cno = clientNoIn(body);
+  const code = codeIn(text); const cno = clientNoIn(text);
   const ov = ctx.override ?? null;
   if (ov?.clientId) found = list.find((c) => c.id === ov.clientId) || null;
   else if (ov?.clientNo) { found = list.find((c) => Number(c.client_no) === ov.clientNo) || null; if (!found) return `Fefe tidak menemukan klien dengan ID ${ov.clientNo} kak.`; }
@@ -236,12 +247,12 @@ export async function handleMeetingCommand(ws: string, who: Who, body: string, c
       dealId = (d as any)?.id ?? null;
     }
   }
-  const reply = await bookOffline(ws, who, { clientId: found.id, dealId, clientName: String(found.name || label), ask: { withWhom: label, start: ask.start, minutes: ask.minutes, place: ask.place } });
+  const reply = await bookOffline(ws, who, { clientId: found.id, dealId, clientName: String(found.name || label), ask: { withWhom: label, start: ask.start, minutes: ask.minutes, place: ask.place }, guests: emails, badGuests: bad });
   return `${reply}\nID Klien: ${found.client_no ?? '-'}`;
 }
 
 /** The team's template for a meeting (what Fefe shows when something is missing). */
-export const meetingTemplate = ['Hi Fefe', 'Saya ada meeting dengan', 'Brand:', 'Nama:', '', 'tanggal:', 'jam:', '', 'Tolong masukkan ke calendar'].join('\n');
+export const meetingTemplate = ['Hi Fefe', 'Saya ada meeting dengan', 'Brand:', 'Nama:', '', 'tanggal:', 'jam:', 'email undangan:', '', 'Tolong masukkan ke calendar'].join('\n');
 
 // ---------------------------------------------------------------- 2. the meeting notes (MoM)
 /**

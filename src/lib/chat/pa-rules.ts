@@ -81,6 +81,27 @@ export const pastText = 'Waktunya sudah lewat kak. Tulis lagi tanggal dan jamnya
 
 export const offlineTemplate = ['Hi Fefe', 'Meeting Offline', 'Dengan:', 'Tanggal:', 'Jam:', 'Lokasi:'].join('\n');
 
+// ---------------------------------------------------------------- the other people to invite
+/** At most this many other people are invited to one meeting. */
+export const MAX_GUESTS = 10;
+
+/**
+ * The emails written anywhere in the message (one or many), to invite to the meeting. `bad` = something written as an email that is not one (so Fefe can say so),
+ * `rest` = the message without them, so an address is never read as a brand, a place or a Client ID.
+ */
+export function guestsIn(text: string): { emails: string[]; bad: string[]; rest: string } {
+  const emails: string[] = []; const bad: string[] = [];
+  const rest = String(text ?? '').replace(/[^\s,;:<>()[\]"']+@[^\s,;<>()[\]"']*/g, (token) => {
+    let t = token.replace(/^[*~.!?]+|[*~.!?]+$/g, '');
+    if (t.startsWith('_') && t.endsWith('_')) t = t.slice(1, -1);              // WhatsApp italics
+    t = t.toLowerCase();
+    if (/^[a-z0-9._%+-]+@([a-z0-9-]+\.)+[a-z]{2,}$/.test(t)) { if (!emails.includes(t)) emails.push(t); }
+    else if (!bad.includes(t)) bad.push(t);
+    return ' ';
+  });
+  return { emails, bad, rest };
+}
+
 // ---------------------------------------------------------------- the meeting notes (MoM)
 /** 1 to 2 hours after a meeting: the message that asks for the notes. */
 export const momAskText = (name: string, m: { start: Date; with: string }) => [

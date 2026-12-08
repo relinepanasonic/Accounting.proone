@@ -98,7 +98,7 @@ export function classify(code: string, name: string, refType?: string | null): S
     if (test(/inter-?company|antar perusahaan/, nm)) return 'other_expense';
     if (test(/depreciation|penyusutan|amortization|amortisasi/, nm)) return 'depreciation';
     if (test(/income tax|pajak penghasilan|pph badan/, nm)) return 'income_tax';
-    if (['6001', '6010', '6060'].includes(code) || test(/salar|gaji|wage|tunjangan|bonus/, nm)) return 'opex_salaries';
+    if (['6010', '6060'].includes(code) || test(/salar|gaji|wage|tunjangan|bonus/, nm)) return 'opex_salaries';
     if (['6002', '6020'].includes(code) || test(/rent|sewa|lease/, nm)) return 'opex_rent';
     if (['6003', '6030', '6031', '6032'].includes(code) || test(/utilit|internet|telecom|water|electric|listrik/, nm)) return 'opex_utilities';
     if (['6004', '6080'].includes(code) || test(/marketing|advertis|iklan|meta/, nm)) return 'opex_marketing';

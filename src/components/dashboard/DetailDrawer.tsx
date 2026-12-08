@@ -11,7 +11,7 @@ const rp = (n: number) => `${n < 0 ? '-' : ''}Rp ${Math.round(Math.abs(n)).toLoc
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric' }) : '-');
 const TITLE: Record<DetailKind, string> = {
   revenue: 'Total Revenue: billed invoices', paid: 'Paid Revenue: paid invoices', avgMonthly: 'MRR: invoices by month', avgOrder: 'Avg Order Value: invoices',
-  clients: 'Clients with invoices', cogs: 'Total COGS: ledger lines (accounts 5xxx)', expenses: 'Expenses: ledger lines without COGS (accounts 6xxx to 9xxx)', cost: 'Total Cost: ledger lines', salary: 'Total Salary: accounts 5020 + 6001', cash: 'Total Cash: money in and out', ar: 'Total A/R: unpaid balances',
+  clients: 'Clients with invoices', cogs: 'Total COGS: ledger lines (accounts 5xxx)', expenses: 'Expenses: ledger lines without COGS (accounts 6xxx to 9xxx)', cost: 'Total Cost: ledger lines', salary: 'Total Salary: accounts 5020 + 6010', cash: 'Total Cash: money in and out', ar: 'Total A/R: unpaid balances',
 };
 
 const th = 'px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500';

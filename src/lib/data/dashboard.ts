@@ -10,7 +10,7 @@ import { SALARY_ACCOUNT_CODES_PUBLIC } from '@/lib/data/dashboard-constants';
 
 /**
  * The accounts that hold salaries. Salary is NOT a separate cost: these lines are already inside COGS (5020 Direct Labor)
- * and Expenses (6001), so they are shown on their own card but never subtracted a second time from the profit.
+ * and Expenses (6010), so they are shown on their own card but never subtracted a second time from the profit.
  */
 export const SALARY_ACCOUNT_CODES = SALARY_ACCOUNT_CODES_PUBLIC;
 

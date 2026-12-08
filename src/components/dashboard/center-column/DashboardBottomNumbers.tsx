@@ -68,7 +68,7 @@ export function DashboardBottomNumbers({ telemetry }: { telemetry: DashboardTele
         </div>
         <div>
           <div className="text-xl font-bold font-serif text-white">{formatRupiah(telemetry.totalSalary)}</div>
-          <div className="text-xs text-cyan-500/50 font-mono mt-1">Acc. 5020 + 6001 · inside COGS/Exp.</div>
+          <div className="text-xs text-cyan-500/50 font-mono mt-1">Acc. 5020 + 6010 · inside COGS/Exp.</div>
         </div>
         <CardExtras extra={telemetry.cards?.salary} color="#22d3ee" />
       </div>

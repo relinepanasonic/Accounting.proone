@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, X as XIcon, Loader2, Send } from 'lucide-react';
-import { CHECKLIST, buildChecklist, reportMondayOfBlock } from '@/lib/integrations/upload-checklist';
+import { CHECKLIST, buildChecklist, reportMondayOfBlock, usesGroupAds } from '@/lib/integrations/upload-checklist';
 import { reportLabel } from '@/lib/integrations/report-label';
 import { sendStoreWeeklyReport } from '@/app/actions/upload-report';
 import { SortArrows } from '@/components/ui/SortArrows';
@@ -57,7 +57,7 @@ export function AdminPerformance({ rows, errors, year, month, years, todayBlock,
   const dm = (d: string) => `${Number(d.slice(8, 10))}${d.slice(5, 7) !== String(month).padStart(2, '0') ? ` ${MON[Number(d.slice(5, 7)) - 1]}` : ''}`;
   const range = (b: number) => (weeks[b] ? `${dm(weeks[b].monday)}-${dm(weeks[b].sunday)}` : '');
   const openFiles = open?.row.weekFiles[open.week] || [];
-  const openList = buildChecklist(openFiles);
+  const openList = buildChecklist(openFiles, open ? usesGroupAds(open.row.weekFiles) : true);
   const doSend = async (resend: boolean) => {
     if (!open) return;
     const m = monday(open.week);
@@ -115,8 +115,8 @@ export function AdminPerformance({ rows, errors, year, month, years, todayBlock,
                   {r.weekFiles.slice(0, weeks.length).map((w, b) => (
                     <td key={b} className={`px-2 py-2.5 text-center ${b === todayBlock ? 'bg-[#d4af37]/[0.06]' : ''}`}>
                       {w === null ? <span className="text-zinc-700">-</span> : w.length > 0 ? (
-                        <button onClick={() => { setSendMsg(null); setOpen({ row: r, week: b }); }} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono hover:bg-emerald-500/10 ${buildChecklist(w).complete ? 'text-emerald-400' : 'text-amber-400'}`} title="Show the checklist">
-                          {buildChecklist(w).complete ? <Check className="h-3.5 w-3.5" /> : null}{buildChecklist(w).count}/5{isSent(r, b) && <Send className="h-3 w-3 text-sky-400" />}
+                        <button onClick={() => { setSendMsg(null); setOpen({ row: r, week: b }); }} className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono hover:bg-emerald-500/10 ${buildChecklist(w, usesGroupAds(r.weekFiles)).complete ? 'text-emerald-400' : 'text-amber-400'}`} title="Show the checklist">
+                          {buildChecklist(w, usesGroupAds(r.weekFiles)).complete ? <Check className="h-3.5 w-3.5" /> : null}{buildChecklist(w).count}/{buildChecklist(w, usesGroupAds(r.weekFiles)).needed}{isSent(r, b) && <Send className="h-3 w-3 text-sky-400" />}
                         </button>
                       ) : <XIcon className="mx-auto h-3.5 w-3.5 text-red-400/70" />}
                     </td>
@@ -145,7 +145,7 @@ export function AdminPerformance({ rows, errors, year, month, years, todayBlock,
               <button onClick={() => setOpen(null)} className="text-zinc-500 hover:text-zinc-200"><XIcon className="h-4 w-4" /></button>
             </div>
             <div className="mb-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
-              <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Checklist · {openList.count}/5 files{openList.complete ? ' · complete' : ''}</div>
+              <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Checklist · {openList.count}/{openList.needed} files{openList.complete ? ' · complete' : ''}</div>
               <ul className="space-y-1.5 text-xs">
                 {CHECKLIST.map((c, i) => {
                   const f = openList.done[c.key];
@@ -161,7 +161,7 @@ export function AdminPerformance({ rows, errors, year, month, years, todayBlock,
                   {isSent(open.row, open.week) ? <Check className="h-4 w-4 shrink-0 text-sky-400" /> : <XIcon className="h-4 w-4 shrink-0 text-zinc-600" />}
                   <span className={`w-56 shrink-0 font-semibold ${isSent(open.row, open.week) ? 'text-zinc-100' : 'text-zinc-400'}`}>6. Report sent to the WhatsApp group</span>
                   <span className="text-zinc-500">
-                    {isSent(open.row, open.week) ? `sent${reportOf(open.row, open.week)?.sentAt ? ' ' + stamp(reportOf(open.row, open.week)!.sentAt!) : ''}` : openList.complete ? 'will be sent automatically (or press Send)' : 'waits for the 5 files'}
+                    {isSent(open.row, open.week) ? `sent${reportOf(open.row, open.week)?.sentAt ? ' ' + stamp(reportOf(open.row, open.week)!.sentAt!) : ''}` : openList.complete ? 'will be sent automatically (or press Send)' : `waits for the ${openList.needed} files`}
                   </span>
                   <button disabled={sending || !monday(open.week) || (!openList.complete && !isSent(open.row, open.week))} onClick={() => doSend(isSent(open.row, open.week))} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#d4af37]/40 bg-[#d4af37]/10 px-3 py-1 text-[11px] font-bold text-[#f5d77f] hover:brightness-125 disabled:opacity-40">
                     {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}{isSent(open.row, open.week) ? 'Send again' : 'Send report'}

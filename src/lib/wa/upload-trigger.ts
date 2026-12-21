@@ -2,7 +2,7 @@ import { createAdminClient } from '@/lib/api/supabase-admin';
 import { getDashboardUploadLogRange, getRelineUploadLogRange, jakartaDay } from '@/lib/integrations/dashboard-uploads';
 import { buildMonthTable, normalizeLogs, storeKey, monthFetchRange, type MonthStoreRow } from '@/lib/integrations/upload-performance';
 import { loadClientRows } from '@/lib/sales/client-table';
-import { buildChecklist, reportMondayOfBlock } from '@/lib/integrations/upload-checklist';
+import { buildChecklist, reportMondayOfBlock, usesGroupAds } from '@/lib/integrations/upload-checklist';
 import { storeKeyOf, storeLabel } from '@/lib/integrations/performance';
 import { prepareClientWeekly, sendOutboxItem } from './weekly-job';
 
@@ -83,11 +83,12 @@ export async function sendReadyWeeklyReports(workspaceId: string, opts: { today?
     Object.assign(statuses, await loadReportStatuses(workspaceId, from, to));
     for (const store of buildMonthTable(rows, assigned, y, mo, () => '')) {
       if (isChurned(store.store)) continue;
+      const needGroup = usesGroupAds(store.weekFiles);
       for (let b = 0; b < 5; b++) {
         const files = store.weekFiles[b];
         if (!files?.length) continue;
         res.checked++;
-        if (!buildChecklist(files).complete) continue;
+        if (!buildChecklist(files, needGroup).complete) continue;
         const monday = reportMondayOfBlock(y, mo, b);
         if (!monday || monday < cutoff || monday > today) continue;
         res.ready++;

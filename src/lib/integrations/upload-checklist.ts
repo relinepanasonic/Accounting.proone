@@ -32,18 +32,26 @@ export function classifyFile(type: string, name: string): ChecklistKey | null {
 export interface ChecklistState {
   done: Record<ChecklistKey, FileEntry | null>;
   count: number;
+  /** 5, or 4 for a store that runs no Group Ads */
+  needed: number;
   complete: boolean;
 }
 
+/** A store that never uploaded an Ads Group file in these weeks runs no Group Ads: its weeks are complete with the other 4 files. */
+export function usesGroupAds(weeks: Array<FileEntry[] | null | undefined>): boolean {
+  return weeks.some((w) => (w || []).some((f) => classifyFile(f.type, f.name) === 'ads_group'));
+}
+
 /** The checklist of one store and week from its files (the latest file counts for each item). */
-export function buildChecklist(files: FileEntry[] | null | undefined): ChecklistState {
+export function buildChecklist(files: FileEntry[] | null | undefined, needGroup = true): ChecklistState {
   const done: Record<ChecklistKey, FileEntry | null> = { store: null, product: null, ads_total: null, ads_gmv: null, ads_group: null };
   for (const f of files || []) {
     const k = classifyFile(f.type, f.name);
     if (k && (!done[k] || f.at > done[k]!.at)) done[k] = f;
   }
   const count = CHECKLIST.filter((c) => done[c.key]).length;
-  return { done, count, complete: count === CHECKLIST.length };
+  const needed = needGroup || done.ads_group ? CHECKLIST.length : CHECKLIST.length - 1;
+  return { done, count, needed, complete: count >= needed && CHECKLIST.every((x) => done[x.key] || (x.key === 'ads_group' && needed < CHECKLIST.length)) };
 }
 
 /** The Monday of week N (0-based) of a month: weeks run Monday to Sunday and belong to the month of their Monday. */

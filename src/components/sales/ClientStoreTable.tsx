@@ -114,6 +114,20 @@ export function StoreCell({ line, canEdit, storeOptions }: { line: StoreLine; ca
   );
 }
 
+/** An advertiser / admin that nobody is assigned to yet: the cell is lit up so it cannot be missed. */
+const MISSING_CELL = 'bg-amber-500/15 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.55)]';
+/** What is still open for a client line: the client's own handler, or (several stores) the store that has none of its own and no client handler either. */
+function openFor(l: StoreLine) {
+  const r = l.group[0];
+  if (l.stores.length > 1) {
+    return {
+      adv: l.stores.some((s) => !s.advertiserId && !r.advertiserId),
+      adm: l.stores.some((s) => !s.adminId && !r.adminId),
+    };
+  }
+  return { adv: !r.advertiserId, adm: !r.adminId };
+}
+
 /** A select that saves one setting of one store ("same as the client" when empty). */
 function StoreSelect({ storeId, field: f, value, options, sameAs, emptyLabel, disabled }: { storeId: string; field: 'wa_group_id' | 'advertiser_id' | 'admin_id'; value: string | null; options: Array<{ id: string; label: string }>; sameAs: string; emptyLabel?: string; disabled: boolean }) {
   const router = useRouter();
@@ -185,8 +199,8 @@ function StoreSubRow({ line, store, canEdit, canAssign, advertisers, admins, waG
       <td />
       <td className="px-2.5 py-2.5"><StoreStart storeId={store.id} value={store.startDate || null} clientStart={r.start} disabled={!canEdit || legacy} /></td>
       <td />
-      {assign && <td className="px-2.5 py-2.5"><StoreSelect storeId={store.id} field="advertiser_id" value={store.advertiserId || null} options={(advertisers || []).map((p) => ({ id: p.id, label: p.name }))} sameAs={nameOf(advertisers, r.advertiserId)} disabled={!canAssign || legacy} /></td>}
-      {assign && <td className="px-2.5 py-2.5"><StoreSelect storeId={store.id} field="admin_id" value={store.adminId || null} options={(admins || []).map((p) => ({ id: p.id, label: p.name }))} sameAs={nameOf(admins, r.adminId)} disabled={!canAssign || legacy} /></td>}
+      {assign && <td className={`px-2.5 py-2.5 ${!store.advertiserId && !r.advertiserId ? MISSING_CELL : ''}`}><StoreSelect storeId={store.id} field="advertiser_id" value={store.advertiserId || null} options={(advertisers || []).map((p) => ({ id: p.id, label: p.name }))} sameAs={nameOf(advertisers, r.advertiserId)} disabled={!canAssign || legacy} /></td>}
+      {assign && <td className={`px-2.5 py-2.5 ${!store.adminId && !r.adminId ? MISSING_CELL : ''}`}><StoreSelect storeId={store.id} field="admin_id" value={store.adminId || null} options={(admins || []).map((p) => ({ id: p.id, label: p.name }))} sameAs={nameOf(admins, r.adminId)} disabled={!canAssign || legacy} /></td>}
       {assign && waGroups && <td className="px-2.5 py-2.5"><StoreSelect storeId={store.id} field="wa_group_id" value={store.waGroupId || waByClient?.[r.clientId] || null} options={waGroups} sameAs={clientGroup} emptyLabel="No group" disabled={!canEdit || legacy} /></td>}
       {reactivate && <td />}
     </tr>
@@ -223,7 +237,7 @@ export function ClientStoreTable({ initialSearch = '', rows, canEditStart, canEd
   const q = search.trim().toLowerCase();
   const shown = lines.filter((l) => {
     const r = l.group[0];
-    if (onlyOpen && r.advertiserId && r.adminId) return false;
+    if (onlyOpen && !openFor(l).adv && !openFor(l).adm) return false;
     if (!q) return true;
     return [r.clientName, ...l.stores.map((st) => `${st.company} ${st.store}`), ...l.group.map((x) => x.product), r.invoiceNumber || ''].some((t) => t.toLowerCase().includes(q));
   });
@@ -241,7 +255,10 @@ export function ClientStoreTable({ initialSearch = '', rows, canEditStart, canEd
       default: return '';
     }
   };
-  const sorted = sort ? [...shown].sort((a, b) => val(a, sort.key).localeCompare(val(b, sort.key)) * (sort.asc ? 1 : -1)) : shown;
+  const isOpen = (l: StoreLine) => { const o = openFor(l); return o.adv || o.adm; };
+  const openCount = lines.filter(isOpen).length;
+  // Until you pick a sort, the clients still without an advertiser or admin stay on top (the order is otherwise unchanged); once all are assigned nothing moves.
+  const sorted = sort ? [...shown].sort((a, b) => val(a, sort.key).localeCompare(val(b, sort.key)) * (sort.asc ? 1 : -1)) : [...shown].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
   const Th = ({ k, children }: { k: string; children: React.ReactNode }) => (
     <th className="px-2.5 py-3 font-bold">
       <button onClick={() => setSort((p) => (p?.key === k ? { key: k, asc: !p.asc } : { key: k, asc: true }))} className={`inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-zinc-200 ${sort?.key === k ? 'text-[#f5d77f]' : ''}`}>
@@ -260,6 +277,9 @@ export function ClientStoreTable({ initialSearch = '', rows, canEditStart, canEd
           </label>
         )}
         <span className="text-[11px] text-zinc-500">{sorted.length} client{sorted.length === 1 ? '' : 's'} · the latest project of each</span>
+        {assign && (openCount > 0
+          ? <span className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">{openCount} still without advertiser or admin (shown first)</span>
+          : <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-300">All clients have an advertiser and an admin</span>)}
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-[#d4af37]/20 bg-[#0e0f14] shadow-xl">
@@ -291,6 +311,7 @@ export function ClientStoreTable({ initialSearch = '', rows, canEditStart, canEd
             {sorted.length === 0 && <tr><td colSpan={10} className="p-8 text-center text-zinc-500">No client matches.</td></tr>}
             {sorted.map((l) => {
               const r = l.group[0];
+              const open = openFor(l);
               return (
                 <React.Fragment key={l.key}>
                 <tr className="align-top hover:bg-zinc-900/30">
@@ -306,8 +327,8 @@ export function ClientStoreTable({ initialSearch = '', rows, canEditStart, canEd
                   </td>
                   <td className="px-2.5 py-3"><StartCell row={r} canEdit={canEditStart} /></td>
                   <td className="px-2.5 py-3"><StatusCell row={r} canEdit={canEditStatus} /></td>
-                  {assign && <td className="px-2.5 py-3"><HandlerSelect clientId={r.clientId} job="advertising" current={r.advertiserId} people={advertisers!} /></td>}
-                  {assign && <td className="px-2.5 py-3"><HandlerSelect clientId={r.clientId} job="admin" current={r.adminId} people={admins!} /></td>}
+                  {assign && <td className={`px-2.5 py-3 ${open.adv ? MISSING_CELL : ''}`}><HandlerSelect clientId={r.clientId} job="advertising" current={r.advertiserId} people={advertisers!} /></td>}
+                  {assign && <td className={`px-2.5 py-3 ${open.adm ? MISSING_CELL : ''}`}><HandlerSelect clientId={r.clientId} job="admin" current={r.adminId} people={admins!} /></td>}
                   {assign && waGroups && <td className="px-2.5 py-3">{l.stores.length > 1 ? <span className="text-[11px] text-zinc-500">set on each store</span> : <WaGroupSelect clientIds={[r.clientId]} value={waByClient?.[r.clientId] || null} groups={waGroups} />}</td>}
                   {reactivate && <td className="px-2.5 py-3"><ReactivateButton invoiceId={r.invoiceId} /></td>}
                 </tr>

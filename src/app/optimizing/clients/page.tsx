@@ -11,6 +11,7 @@ import { loadClientPics } from '@/lib/sales/client-pics';
 import { ClientStoreTable } from '@/components/sales/ClientStoreTable';
 import { fetchPerformance, storeLabel } from '@/lib/integrations/performance';
 import { loadGroupChoices, loadClientGroupIds } from '@/lib/wa/queries';
+import { SyncGroups } from '@/components/wa/WaClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -84,6 +85,14 @@ export default async function OptimizingClientsPage({ searchParams }: { searchPa
         <h1 className="text-2xl font-extrabold text-zinc-100 font-serif">Optimizing · Clients</h1>
       </div>
       {TabBar}
+      {waGroups && (
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-2xl text-[11px] text-zinc-400">A new client group is not in the WhatsApp Group list until the ERP knows it. Add Oli (and Fefe) to the group, then press <b className="text-zinc-200">Refresh from WhatsApp</b> once: it reads the groups Oli is in and fills the list. <b className="text-zinc-200">Sync groups from Fonnte</b> only reads what Fonnte already has (it also names groups that show as &quot;Group ···&quot;).</p>
+            <SyncGroups />
+          </div>
+        </div>
+      )}
       <ClientStoreTable initialSearch={initialSearch} rows={rows} canEditStart canEditNames canEditStatus canEditSales={owner} advertisers={handlers?.advertisers} admins={handlers?.admins} storeOptions={storeOptions} reactivate={tab === 'churn'} waGroups={waGroups} waByClient={waByClient} />
     </div>
   );

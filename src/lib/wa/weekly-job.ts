@@ -10,6 +10,7 @@ import { asDelivery, sendMedia } from './send-media';
 import { adminMediaStorage } from './media-storage';
 import { renderWeeklyPdf } from './weekly-pdf';
 import { renderWeeklyJpeg } from './report-image';
+import { sendToExtras, type ExtraPhone } from './weekly-extra';
 
 const addDaysIso = (day: string, n: number) => new Date(new Date(`${day}T12:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
 
@@ -99,7 +100,7 @@ export interface OutboxSendResult { ok: boolean; detail: string }
  */
 export async function sendOutboxItem(workspaceId: string, userId: string | null, id: string, opts: { message?: string; asText?: boolean; resend?: boolean } = {}): Promise<OutboxSendResult> {
   const db = createAdminClient();
-  const { data: item } = await db.from('wa_outbox').select('id, status, group_id, message, payload').eq('id', id).eq('workspace_id', workspaceId).maybeSingle();
+  const { data: item } = await db.from('wa_outbox').select('id, status, group_id, store_label, message, payload').eq('id', id).eq('workspace_id', workspaceId).maybeSingle();
   if (!item) return { ok: false, detail: 'Summary not found.' };
   const wasSent = item.status === 'sent';
   if (item.status !== 'draft' && item.status !== 'failed' && !(wasSent && opts.resend)) return { ok: false, detail: wasSent ? 'Already sent. Use Send again to send it once more.' : `It is ${item.status}.` };
@@ -120,6 +121,7 @@ export async function sendOutboxItem(workspaceId: string, userId: string | null,
   const target = group.is_group ? `${group.wa_id}@g.us` : group.wa_id;
   let r;
   let sentAs = 'Text';
+  let sentFile: { data: Uint8Array; filename: string; contentType: string } | null = null;     // the same file goes to the store's extra people
   if (asFile) {
     // The report is drawn here from the numbers saved with the draft and uploaded to Fonnte as a real file: a JPG (it shows inline in the
     // chat), or the PDF if the image cannot be made.
@@ -131,6 +133,7 @@ export async function sendOutboxItem(workspaceId: string, userId: string | null,
       catch (e: any) { r = { ok: false, parts: 0, detail: `Could not make the report: ${e?.message || e}` }; }
     }
     if (file) {
+      sentFile = file;
       const isJpg = file.contentType === 'image/jpeg';
       const month = (payload!.from || '').slice(0, 7);
       const sent = await sendMedia({ phones: [target], caption, ...file, path: `weekly/${workspaceId}/${month}/${id}.${isJpg ? 'jpg' : 'pdf'}`, delivery: asDelivery(settings?.image_delivery), storage: adminMediaStorage() });
@@ -141,7 +144,22 @@ export async function sendOutboxItem(workspaceId: string, userId: string | null,
     r = await sendWhatsApp([target], payload?.cur ? `${caption}\n\n${weeklyFigures(payload.cur, payload.prev)}` : caption);
   }
   r = r!;
-  const detail = `${sentAs}: ${r.detail}`;
+  let detail = `${sentAs}: ${r.detail}`;
+  // the first send only (Send again is for the group): the store's extra people get the same report, one failing never changes the status
+  if (r.ok && !wasSent) {
+    const { data: extras } = await db.from('wa_store_extra_phones').select('phone, name').eq('workspace_id', workspaceId).eq('store_label', item.store_label).eq('active', true);
+    const month = (payload?.from || '').slice(0, 7);
+    const line = await sendToExtras((extras || []) as ExtraPhone[], async (phone) => {
+      if (sentFile) {
+        const isJpg = sentFile.contentType === 'image/jpeg';
+        const m = await sendMedia({ phones: [phone], caption, ...sentFile, path: `weekly/${workspaceId}/${month}/${id}-${phone}.${isJpg ? 'jpg' : 'pdf'}`, delivery: asDelivery(settings?.image_delivery), storage: adminMediaStorage() });
+        return { ok: m.ok, detail: m.detail };
+      }
+      const t = await sendWhatsApp([phone], payload?.cur ? `${caption}\n\n${weeklyFigures(payload.cur, payload.prev)}` : caption);
+      return { ok: t.ok, detail: t.detail };
+    });
+    if (line) detail = `${detail} ${line}`;
+  }
   if (r.ok) await db.from('wa_outbox').update({ status: 'sent', detail: wasSent ? `Sent again. ${detail}` : detail, sent_at: new Date().toISOString(), sent_by: userId }).eq('id', id);
   // a failed resend leaves the report marked as sent (it was), and says what went wrong
   else await db.from('wa_outbox').update(wasSent ? { status: 'sent', detail: `Send again failed: ${detail}` } : { status: 'failed', detail, sent_at: null, sent_by: null }).eq('id', id);

@@ -18,9 +18,10 @@ export default async function WaSendPage() {
     );
   }
   const db = createAdminClient();
-  const [reports, { data: recipients }] = await Promise.all([
+  const [reports, { data: recipients }, { data: extras }] = await Promise.all([
     loadPickableReports(ctx.activeWorkspaceId),
     db.from('wa_recipients').select('phone, name').eq('workspace_id', ctx.activeWorkspaceId).eq('active', true).order('created_at'),
+    db.from('wa_store_extra_phones').select('id, store_label, phone, name').eq('workspace_id', ctx.activeWorkspaceId).eq('active', true).order('store_label'),
   ]);
-  return <SendFromOliPanel reports={reports} previews={(recipients || []) as Array<{ phone: string; name: string | null }>} tokenSet={!!process.env.FONNTE_TOKEN} />;
+  return <SendFromOliPanel reports={reports} previews={(recipients || []) as Array<{ phone: string; name: string | null }>} extras={(extras || []) as any} tokenSet={!!process.env.FONNTE_TOKEN} />;
 }

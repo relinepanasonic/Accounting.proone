@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useTransition } from 'react';
-import { sendFromOli } from '@/app/actions/wa';
+import { addStoreExtra, removeStoreExtra, sendFromOli } from '@/app/actions/wa';
 
 export interface PickReport { id: string; store: string; from: string; to: string; status: string }
 export interface Preview { phone: string; name: string | null }
@@ -12,7 +12,14 @@ const btn = 'rounded-md border border-[#d4af37]/40 bg-[#d4af37]/15 px-3 py-1.5 t
 const input = 'w-full rounded-md border border-zinc-800 bg-[#0e0f14] px-2.5 py-1.5 text-xs text-zinc-200 focus:border-[#d4af37]/50 focus:outline-none';
 
 /** HRD > WA Control > Send from Oli: a message and weekly client reports to one person. A preview goes to a team number first. */
-export function SendFromOliPanel({ reports, previews, tokenSet }: { reports: PickReport[]; previews: Preview[]; tokenSet: boolean }) {
+export interface ExtraRow { id: string; store_label: string; phone: string; name: string | null }
+
+export function SendFromOliPanel({ reports, previews, extras, tokenSet }: { reports: PickReport[]; previews: Preview[]; extras: ExtraRow[]; tokenSet: boolean }) {
+  const stores = useMemo(() => [...new Set(reports.map((r) => r.store))].sort(), [reports]);
+  const [xStore, setXStore] = useState('');
+  const [xPhone, setXPhone] = useState('');
+  const [xName, setXName] = useState('');
+  const [xMsg, setXMsg] = useState('');
   const [pending, run] = useTransition();
   const weeks = useMemo(() => [...new Set(reports.map((r) => r.from))].sort().reverse(), [reports]);
   const [phone, setPhone] = useState('');
@@ -88,6 +95,31 @@ export function SendFromOliPanel({ reports, previews, tokenSet }: { reports: Pic
             {out.lines?.map((l, i) => <p key={i} className="mt-1 break-words text-zinc-300">{l}</p>)}
           </div>
         )}
+      </section>
+
+      <section className={card}>
+        <h2 className={`${h2} mb-1`}>Every week, to extra people</h2>
+        <p className="mb-3 text-[11px] text-zinc-500">When an admin presses Send on a store's weekly client report, Oli sends it to the client's group as always, and then to the people listed here for that store. Only the first Send does this, not "Send again".</p>
+        <div className="space-y-1">
+          {extras.map((x) => (
+            <div key={x.id} className="flex flex-wrap items-center gap-2 rounded border border-zinc-800 px-2 py-1 text-xs text-zinc-200">
+              <span className="font-bold">{x.name || x.phone}</span><span className="text-zinc-500">{x.phone}</span>
+              <span className="truncate text-zinc-400">{x.store_label}</span>
+              <button className="ml-auto text-[10px] font-bold uppercase text-zinc-400 hover:text-red-300 disabled:opacity-40" disabled={pending} onClick={() => { if (confirm(`Stop sending ${x.store_label} to ${x.name || x.phone}?`)) run(async () => { const r: any = await removeStoreExtra(x.id); setXMsg(r?.error ? `Problem: ${r.error}` : 'Removed.'); }); }}>Remove</button>
+            </div>
+          ))}
+          {!extras.length && <p className="text-xs text-zinc-500">Nobody yet.</p>}
+        </div>
+        <div className="mt-3 grid gap-2 md:grid-cols-4">
+          <select className={input} value={xStore} onChange={(e) => setXStore(e.target.value)}>
+            <option value="">Store...</option>
+            {stores.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <input className={input} value={xPhone} onChange={(e) => setXPhone(e.target.value)} placeholder="0812... or 62812..." inputMode="tel" />
+          <input className={input} value={xName} onChange={(e) => setXName(e.target.value)} placeholder="Name" />
+          <button className={btn} disabled={pending || !xStore || !xPhone.trim()} onClick={() => run(async () => { const r: any = await addStoreExtra(xStore, xPhone, xName); if (r?.error) setXMsg(`Problem: ${r.error}`); else { setXMsg('Added.'); setXPhone(''); setXName(''); } })}>Add</button>
+        </div>
+        {xMsg && <p className="mt-2 text-xs text-zinc-300">{xMsg}</p>}
       </section>
     </div>
   );

@@ -154,6 +154,31 @@ export async function sendFromOli(phone: string, message: string, reportIds: str
   }
 }
 
+/** A person who gets a store's weekly client report too (right after the client's group), every week. Founder only. */
+export async function addStoreExtra(storeLabel: string, phoneRaw: string, name: string) {
+  const ctx = await waFounderAccess();
+  if (!ctx) return { error: 'Not allowed' };
+  const phone = normalizeIdPhone(phoneRaw);
+  if (!/^62\d{8,13}$/.test(phone)) return { error: 'Use an Indonesian number, like 0812... or 62812...' };
+  const label = storeLabel.trim().slice(0, 200);
+  const db = createAdminClient();
+  const { data: known } = await db.from('wa_outbox').select('id').eq('workspace_id', ctx.activeWorkspaceId).eq('kind', 'client-weekly').eq('store_label', label).limit(1);
+  if (!known?.length) return { error: 'That store has no weekly report yet.' };
+  const { error } = await db.from('wa_store_extra_phones').upsert({ workspace_id: ctx.activeWorkspaceId, store_label: label, phone, name: name.trim().slice(0, 60) || null, active: true }, { onConflict: 'workspace_id,store_label,phone' });
+  if (error) return { error: error.message };
+  revalidatePath('/hrd/wa', 'layout');
+  return { ok: true };
+}
+
+export async function removeStoreExtra(id: string) {
+  const ctx = await waFounderAccess();
+  if (!ctx) return { error: 'Not allowed' };
+  const { error } = await createAdminClient().from('wa_store_extra_phones').delete().eq('id', id).eq('workspace_id', ctx.activeWorkspaceId);
+  if (error) return { error: error.message };
+  revalidatePath('/hrd/wa', 'layout');
+  return { ok: true };
+}
+
 /** The 19:00 (daily) and Monday 08:00 (weekly) crons send only while this is on. Turn it on when the Make.com scenario is off, so nobody gets it twice. */
 export async function setPerformanceAutoSend(on: boolean) {
   const ctx = await waFounderAccess();

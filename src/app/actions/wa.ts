@@ -12,6 +12,7 @@ import { syncGroupsFor } from '@/lib/wa/group-sync';
 import { loadWeekDetail } from '@/lib/wa/board-data';
 import { generateReports } from '@/lib/wa/report';
 import { normalizeIdPhone } from '@/lib/wa/stats';
+import { sendFromOli as runSendFromOli } from '@/lib/wa/oli-send-run';
 
 /**
  * Links a WhatsApp number to an ERP person (so their chats count for their role),
@@ -135,6 +136,19 @@ export async function sendPerformanceReportNow(phone?: string, slot?: ReportSlot
     const out = await sendPerformance(ctx.activeWorkspaceId, phone ? { trigger: 'test', onlyPhones: [normalizeIdPhone(phone)], slot: s } : { trigger: 'manual', slot: s });
     revalidatePath('/hrd/wa', 'layout');
     return { ok: true, out };
+  } catch (e: any) {
+    return { error: e?.message || 'Could not send' };
+  }
+}
+
+/** Oli sends a message (and weekly client reports) to one person. With previewPhone it goes to that team number first, marked as a preview. Founder only. */
+export async function sendFromOli(phone: string, message: string, reportIds: string[], previewPhone: string | null) {
+  const ctx = await waFounderAccess();
+  if (!ctx) return { error: 'Not allowed' };
+  try {
+    const r = await runSendFromOli(ctx.activeWorkspaceId, { phone, message, reportIds, previewPhone });
+    revalidatePath('/hrd/wa', 'layout');
+    return r;
   } catch (e: any) {
     return { error: e?.message || 'Could not send' };
   }

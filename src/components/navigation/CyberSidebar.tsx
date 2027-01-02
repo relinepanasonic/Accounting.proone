@@ -256,7 +256,7 @@ export function CyberSidebar({ workspaceContext }: CyberSidebarProps = {}) {
         />
 
         {/* Navigation Menu Links */}
-        <nav className="p-3 space-y-2 mt-2 h-[calc(100vh-220px)] overflow-y-auto scrollbar-hide">
+        <nav className="p-3 space-y-2 mt-2 h-[calc(100vh-220px)] overflow-y-auto scrollbar-hide select-none">
           {modules.map((item) => {
             if (item.type === 'group') {
               const groupActive = item.isActive(pathname);

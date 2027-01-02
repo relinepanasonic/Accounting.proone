@@ -71,6 +71,10 @@
   background: rgba(212, 175, 55, 0.6);
 }
 
+/* The menus use this class but it was never defined: the gold scrollbar showed next to the sidebar. It still scrolls, the bar is just not drawn. */
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+
 /* Bright Gold/White Native Calendar Picker Icon */
 input[type="date"] {
   color-scheme: dark;

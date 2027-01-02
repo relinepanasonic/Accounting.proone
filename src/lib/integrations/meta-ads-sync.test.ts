@@ -16,6 +16,7 @@ vi.mock('@/lib/api/supabase-admin', () => ({
     },
   }),
 }));
+import { clearCache } from '@/lib/chat/cache';
 import { adRefOf, effectiveStage, metaDealBody, metaStatusOf, type SyncDeal } from './meta-ads-rules';
 import { fetchMetaAdsCatalog, pushDeal, syncDealToMetaAds, syncInvoiceToMetaAds } from './meta-ads-sync';
 
@@ -27,11 +28,13 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   for (const k of Object.keys(rows)) delete rows[k];
   reads.length = 0;
+  clearCache();
   fetchMock.mockReset(); fetchMock.mockImplementation(async () => ok());
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('META_ADS_WEBHOOK_SECRET', 'test-secret');
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   rows.crm_deals = { ...DEAL, workspace_id: 'w1', client_id: 'c1' };
+  rows.wa_devices = [{ id: 'dev1', workspace_id: 'w1' }];          // Fefe's number: our own company is w1
   rows.clients = { name: 'Toko Budi', phone: '+628123456789' };
   rows.chat_state = { group_id: 'g1', first_message: 'Halo kak [REF-A1] mau tanya', source_channel: 'meta_ads' };
   rows.wa_groups = { id: 'g1', wa_id: '628123456789' };
@@ -96,6 +99,18 @@ describe('pushDeal', () => {
     rows.crm_deals.stage = 'Archived';
     expect(await pushDeal('d1')).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('sends only our own company\'s deals, never those of a client or another company', async () => {
+    rows.crm_deals.workspace_id = 'client-ws';
+    expect(await pushDeal('d1')).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+  it('sends nothing, and says so in the log, when our own company is not found', async () => {
+    rows.wa_devices = [];
+    expect(await pushDeal('d1')).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalled();
   });
   it('tries twice, logs, and never throws', async () => {
     fetchMock.mockRejectedValue(new Error('down'));

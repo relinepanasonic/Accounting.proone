@@ -1,11 +1,13 @@
 import { after } from 'next/server';
 import { createAdminClient } from '@/lib/api/supabase-admin';
+import { salesWorkspaceId } from '@/lib/chat/auth';
 import { isMetaChat, phoneTail } from '@/lib/chat/channel';
 import { metaDealBody, metaStatusOf, type MetaDealBody, type SyncDeal, type SyncInvoice, type SyncItem } from './meta-ads-rules';
 
 /**
  * Sends the deals of WhatsApp leads to Meta Ads Engine (digitalads.profesoronline.id), which compares the sales with the ad spend. The rules are in
- * meta-ads-rules.ts. Off while META_ADS_WEBHOOK_SECRET is not set. Nothing here ever throws or makes a chat reply wait.
+ * meta-ads-rules.ts. Only the deals of our own company: the secret belongs to one workspace there, so a client's deal would count as our sale.
+ * Off while META_ADS_WEBHOOK_SECRET is not set. Nothing here ever throws or makes a chat reply wait.
  */
 export const META_ADS_WEBHOOK_URL = 'https://digitalads.profesoronline.id/api/meta/wa-sales/webhook';
 const TIMEOUT_MS = 8000;
@@ -63,6 +65,9 @@ async function loadBody(dealId: string): Promise<MetaDealBody | null> {
   const { data } = await db.from('crm_deals').select('id, workspace_id, client_id, invoice_id, stage, title, value, lead_name, salesman_name, created_at, stage_changed_at, invoice_requested_at, invoice_generated_at, paid_at, acc_approved_at').eq('id', dealId).maybeSingle();
   const deal = data as (SyncDeal & { workspace_id: string; client_id: string | null }) | null;
   if (!deal || !metaStatusOf(deal.stage)) return null;
+  const ours = await salesWorkspaceId();
+  if (!ours) throw new Error('our own company was not found (no active sales number)');
+  if (deal.workspace_id !== ours) return null;                              // another company or a client of the chat dashboard
 
   const { data: client } = deal.client_id ? await db.from('clients').select('name, phone').eq('id', deal.client_id).maybeSingle() : { data: null };
   const chat = await chatOfDeal(db, deal, (client as any)?.phone);

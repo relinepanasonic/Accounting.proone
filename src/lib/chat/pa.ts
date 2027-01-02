@@ -3,6 +3,7 @@ import { accessToken, createEvent } from '@/lib/google/calendar';
 import { askBotModel } from '@/lib/wa/bot/model';
 import { sendWhatsApp } from '@/lib/wa/send';
 import { isForward, LOCKED_STAGES, stageLabel } from '@/lib/sales/flow';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { forget } from './cache';
 import { phoneTail } from './channel';
 import { googleLink } from './meetings';
@@ -71,6 +72,7 @@ async function moveToOffline(dealId: string): Promise<string | null> {
   if (!stage || LOCKED_STAGES.includes(stage) || !isForward(stage, 'Meeting Offline')) return null;
   const now = new Date().toISOString();
   await db.from('crm_deals').update({ stage: 'Meeting Offline', stage_changed_at: now, updated_at: now }).eq('id', dealId);
+  syncDealToMetaAds(dealId);
   return stage;
 }
 
@@ -329,6 +331,7 @@ export async function handleMomReply(ws: string, who: Who, body: string): Promis
       const stage = String((d as any).stage);
       if (!LOCKED_STAGES.includes(stage) && isForward(stage, 'Meeting Done')) { patch.stage = 'Meeting Done'; patch.stage_changed_at = now; line = `Pipeline: ${stageLabel(stage)} → Meeting Done.`; }
       await db.from('crm_deals').update(patch).eq('id', v.deal_id);
+      if (patch.stage) syncDealToMetaAds(v.deal_id);
     }
     const { data: st } = await db.from('chat_state').select('group_id').eq('deal_id', v.deal_id).limit(1).maybeSingle();
     if ((st as any)?.group_id) await db.from('chat_notes').insert({ workspace_id: ws, group_id: (st as any).group_id, author_id: null, author_name: 'MoM', body: `Meeting ${when}, dicatat ${who.name}:\n${summary}` }).then(() => undefined, () => undefined);

@@ -56,6 +56,7 @@ import { getWorkspaceMappings } from './mappings';
 import { resolveArAccount } from '@/lib/accounting/accounts';
 import { createAdminClient as createServiceClient } from '@/lib/api/supabase-admin';
 import { completeInvoiceRequest, onInvoicePaid } from '@/lib/sales/server';
+import { dealIdOfInvoice, syncDealToMetaAds, syncInvoiceToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { autoAssignFromCatalog, catalogError, unknownProducts } from '@/lib/invoices/catalog-workspace';
 import { syncNwBilling, removeNwBilling } from '@/lib/intercompany/nw-billing';
 
@@ -387,6 +388,7 @@ export async function updateInvoice(payload: UpdateInvoicePayload): Promise<Invo
     if (linesError) {
       return { success: false, error: 'Invoice updated, but line items failed to save.' };
     }
+    syncInvoiceToMetaAds(payload.id);
 
     // Ledger follows the invoice: posted only when issued (a draft stays out of the books).
     await syncInvoicePosting(supabase, workspaceId, payload.id);
@@ -841,6 +843,7 @@ export async function toggleInvoiceStatus(invoiceId: string, currentStatus: stri
     // An invoice marked paid / unpaid is issued, so its receivable must be in the ledger.
     await syncInvoicePosting(supabase, workspaceId, invoiceId);
     if (nextStatus === 'paid') await onInvoicePaid(createServiceClient(), invoiceId);
+    else syncInvoiceToMetaAds(invoiceId);
 
     // Double-entry ledger integration: watch COA and affect COA Bank Account when paid
     if (nextStatus === 'paid') {
@@ -982,6 +985,7 @@ export async function deleteInvoice(invoiceId: string) {
       if (!gone.ok) return { success: false, error: gone.error } as any;
     }
 
+    const wonDealId = await dealIdOfInvoice(invoiceId);
     await adminClient
       .from('invoice_line_items')
       .delete()
@@ -1007,6 +1011,7 @@ export async function deleteInvoice(invoiceId: string) {
     if (error) {
       return { success: false, error: error.message };
     }
+    syncDealToMetaAds(wonDealId);   // the sale no longer counts
 
     revalidatePath('/invoices');
     revalidatePath('/');
@@ -1251,6 +1256,7 @@ export async function deleteInvoicePayment(transactionId: string, invoiceId: str
       status: newStatus,
       updated_at: new Date().toISOString()
     }).eq('id', invoiceId).eq('workspace_id', workspaceId);
+    syncInvoiceToMetaAds(invoiceId);
 
     revalidatePath('/invoices');
     revalidatePath(`/invoices/${invoiceId}`);

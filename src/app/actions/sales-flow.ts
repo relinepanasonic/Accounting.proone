@@ -12,6 +12,7 @@ import { alertPeople } from '@/lib/wa/team-alerts';
 import { accRequestText, invoiceRequestText } from '@/lib/wa/team-alerts-text';
 import { invoiceScope } from '@/lib/sales/client-table';
 import { catalogError, unknownProducts } from '@/lib/invoices/catalog-workspace';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 
 type Result<T = {}> = ({ success: true } & T) | { success: false; error: string };
 
@@ -112,6 +113,7 @@ export async function createLead(input: LeadInput): Promise<Result<{ dealId: str
     await db.from('clients').delete().eq('id', client.id); // never leave an orphan prospect behind
     return fail(dErr);
   }
+  syncDealToMetaAds(deal.id);
   revalidatePath('/sales/pipeline');
   revalidatePath('/sales');
   return { success: true, dealId: deal.id };
@@ -134,6 +136,7 @@ export async function moveDeal(dealId: string, stage: string): Promise<Result> {
   const now = new Date().toISOString();
   const { error } = await db.from('crm_deals').update({ stage, stage_changed_at: now, updated_at: now }).eq('id', dealId);
   if (error) return fail(error);
+  syncDealToMetaAds(dealId);
   revalidatePath('/sales/pipeline');
   revalidatePath('/sales');
   return { success: true };
@@ -205,6 +208,7 @@ export async function requestInvoice(dealId: string, items: RequestItem[], note:
   const total = requestTotal(clean);
   // The card waits in Invoice Requested until Accounting makes the invoice; then it moves to Invoice Sent.
   await db.from('crm_deals').update({ stage: 'Invoice Requested', stage_changed_at: now, invoice_requested_at: now, value: total, updated_at: now }).eq('id', dealId);
+  syncDealToMetaAds(dealId);
   // Accounting can see the client from now on, and it is listed as a client (not a vendor) in Contacts.
   await db.from('clients').update({ is_prospect: false, contact_type: 'client' }).eq('id', deal.client_id);
 
@@ -237,6 +241,7 @@ export async function cancelInvoiceRequest(requestId: string): Promise<Result> {
 
   await db.from('invoice_requests').update({ status: 'cancelled' }).eq('id', requestId);
   await db.from('crm_deals').update({ stage: 'Negotiation', stage_changed_at: new Date().toISOString(), invoice_requested_at: null, updated_at: new Date().toISOString() }).eq('id', req.deal_id);
+  syncDealToMetaAds(req.deal_id);
   await resolveNotifications(db, ctx.activeWorkspaceId, 'invoice_request', requestId);
   revalidatePath('/sales/pipeline');
   revalidatePath('/invoices/requests');
@@ -298,6 +303,7 @@ export async function approveWithoutPayment(dealId: string): Promise<Result> {
 
   const now = new Date().toISOString();
   await db.from('crm_deals').update({ stage: 'Deal', acc_approved_at: now, updated_at: now }).eq('id', dealId);
+  syncDealToMetaAds(dealId);
   const { data: client } = await db.from('clients').select('name').eq('id', deal.client_id).maybeSingle();
   if (deal.salesman_id) {
     await notify(db, {

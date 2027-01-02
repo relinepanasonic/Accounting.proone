@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { isForward, LOCKED_STAGES, stageLabel } from '@/lib/sales/flow';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { phoneTail } from './channel';
 import { createLeadFromChat } from './crm-data';
 import { stageFor, wordsOf, parseWords, cleanOwners, nextOwner, type LeadOwner, type StageWords } from './stage-rules';
@@ -49,6 +50,7 @@ export async function advanceChatDeal(ws: string, groupId: string | null, waId: 
     const now = new Date().toISOString();
     const { error } = await db.from('crm_deals').update({ stage: to, stage_changed_at: now, updated_at: now }).eq('id', deal.id).eq('stage', deal.stage);
     if (error) return deal.stage;
+    syncDealToMetaAds(deal.id);
     if (groupId) await db.from('chat_notes').insert({ workspace_id: ws, group_id: groupId, author_id: null, author_name: 'Pipeline', body: `Pipeline: ${stageLabel(deal.stage)} ke ${stageLabel(to)} (${why}).` }).then(() => undefined, () => undefined);
     return to;
   } catch (e) { console.error('advance deal failed', e); return null; }
@@ -119,6 +121,7 @@ export async function autoStage(ws: string, groupId: string, waId: string, ctx: 
       if (lost && !['Cold Case', 'Lost'].includes(stageFor({ hasName: !!name, hasStore: !!store, replied: true, text: ctx.text, offeredTimes: false, deckSent: false }, ss.words).stage)) {
         const now = new Date().toISOString();
         await db.from('crm_deals').update({ stage: 'Contacted', stage_changed_at: now, updated_at: now }).eq('id', (lost as any).id);
+        syncDealToMetaAds((lost as any).id);
         await pipelineNote(ws, groupId, 'Pipeline: Cold Leads ke Contacted (kakak menulis lagi).');
         return 'Contacted';
       }

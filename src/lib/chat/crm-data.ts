@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { optOutForLostDeal } from './lost-lead';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { lockedRefusal } from './data';
 import { chatLabel, clientPhoneOf, isMetaChat, phoneTail } from './channel';
 import { sendMedia, asDelivery } from '@/lib/wa/send-media';
@@ -139,6 +140,7 @@ export async function createLeadFromChat(ws: string, groupId: string, input: Lea
     return fail(500, `Could not create the deal: ${dErr?.message}`);
   }
   await db.from('chat_state').upsert({ group_id: groupId, workspace_id: ws, deal_id: (deal as any).id, updated_at: now }, { onConflict: 'group_id' }).then(() => undefined, () => undefined);   // the chat knows its deal (Instagram and Messenger have no phone to match)
+  syncDealToMetaAds((deal as any).id);
   return { ok: true, dealId: (deal as any).id, clientId: client!.id, newClient };
 }
 
@@ -153,6 +155,7 @@ export async function moveDealStage(ws: string, dealId: string, stageIn: unknown
   if (!may.ok) return fail(403, may.error);
   const now = new Date().toISOString();
   const { error } = await db.from('crm_deals').update({ stage: st.stage, stage_changed_at: now, updated_at: now }).eq('id', dealId);
+  if (!error) syncDealToMetaAds(dealId);
   if (!error && st.stage === 'Lost') await optOutForLostDeal(ws, dealId);       // Lost = never contacted again
   return error ? fail(500, error.message) : { ok: true };
 }

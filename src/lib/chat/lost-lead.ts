@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { LOCKED_STAGES } from '@/lib/sales/flow';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { optOut } from './broadcasts';
 
 /**
@@ -21,6 +22,7 @@ export async function markLostLead(ws: string, groupId: string, waId: string, wh
       const stage = (d as any)?.stage as string | undefined;
       if (d && stage !== 'Lost' && stage !== 'Archived' && !LOCKED_STAGES.includes(stage || '')) {
         await db.from('crm_deals').update({ stage: 'Lost', stage_changed_at: now, updated_at: now }).eq('id', dealId);
+        syncDealToMetaAds(dealId);
         await db.from('chat_notes').insert({ workspace_id: ws, group_id: groupId, author_id: null, author_name: 'Pipeline', body: `Pipeline: ${stage} ke Lost (${why}). Tidak akan dihubungi lagi.` }).then(() => undefined, () => undefined);
       } else if (d && LOCKED_STAGES.includes(stage || '')) {
         await db.from('chat_notes').insert({ workspace_id: ws, group_id: groupId, author_id: null, author_name: 'Pipeline', body: `Kakak minta tidak dihubungi lagi (${why}), tapi deal ini sudah di tahap ${stage}. Mohon sales cek manual.` }).then(() => undefined, () => undefined);

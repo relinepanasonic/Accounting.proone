@@ -4,6 +4,7 @@ import { noShowText, offerSlots, thanksText } from './meet-rules';
 import { createLeadFromChat } from './crm-data';
 import { findChatDeal, mayAutoMove } from './pipeline';
 import { stageLabel } from '@/lib/sales/flow';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { sendToChat } from './send-any';
 
 /**
@@ -62,6 +63,7 @@ async function moveLead(ws: string, m: Meeting, chatName: string | null, waId: s
   if (mayAutoMove(deal.stage, 'Meeting Done')) {
     const now = new Date().toISOString();
     await db.from('crm_deals').update({ stage: 'Meeting Done', stage_changed_at: now, updated_at: now }).eq('id', deal.id);
+    syncDealToMetaAds(deal.id);
     stage = 'Meeting Done';
   }
   if (m.lead_visit_id) await db.from('lead_visits').update({ deal_id: deal.id, client_id: deal.clientId }).eq('id', m.lead_visit_id).then(() => undefined, () => undefined);

@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { LOCKED_STAGES, stageLabel } from '@/lib/sales/flow';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 import { forget } from './cache';
 import { phoneTail } from './channel';
 import { archiveJunkLead } from './junk-leads';
@@ -188,6 +189,7 @@ export async function handleStaffMessage(ws: string, groupId: string, waId: stri
       const { data: madeDeal, error: dErr } = await db.from('crm_deals').insert({ workspace_id: ws, client_id: (made as any).id, lead_name: label, title: 'Lead dari tim', stage, salesman_id: who.ownerId, salesman_name: salesName, notes: noteLines, pipeline_month: now.slice(0, 7), stage_changed_at: now }).select('id').single();
       if (dErr) { await db.from('clients').delete().eq('id', (made as any).id); return void (await say_('Maaf kak, Fefe gagal menyimpan lead ini. Coba lagi sebentar ya.')); }
       forget(`clients:${ws}`);
+      syncDealToMetaAds((madeDeal as any)?.id);
       const rows = [f.brand && `Brand: ${f.brand}`, f.store && `Toko: ${f.store}`, f.pic && `PIC: ${f.pic}`, normalizePhone(f.phone) && `No Hp: ${normalizePhone(f.phone)}`, f.address && `Alamat: ${f.address}`, f.category && `Kategori: ${f.category}`].filter(Boolean).join('\n');
       return void (await say_(`Siap kak ${who.name}, lead baru sudah masuk pipeline.\n\n${rows}\nPipeline: ${stageLabel(stage)}\nPemilik: ${salesName || 'belum ada (ambil dari Pipeline)'}\nID Klien: ${(made as any).client_no ?? '-'}\nKode lead: #${dealCode(String((madeDeal as any)?.id || ''))}\n\nUntuk mengubahnya, kirim: Hi Fefe ID ${(made as any).client_no ?? ''} + yang diubah (misal: pindah ke Warm).`));
     }
@@ -206,6 +208,7 @@ export async function handleStaffMessage(ws: string, groupId: string, waId: stri
     if (!deal) {
       const stage = ask.kind === 'stage' ? ask.stage : 'Lead';
       const { data: d } = await db.from('crm_deals').insert({ workspace_id: ws, client_id: found.id, lead_name: found.name, title: 'Lead dari tim', stage, salesman_id: who.ownerId, salesman_name: salesName, notes: noteLines, pipeline_month: now.slice(0, 7), stage_changed_at: now }).select('id, stage').single();
+      syncDealToMetaAds((d as any)?.id);
       return void (await say_(`Siap kak ${who.name}, ${found.name} sudah ada di ERP dan Fefe buatkan leadnya. Pipeline: ${stageLabel((d as any)?.stage || stage)}.`));
     }
     if (deal.salesman_id && who.ownerId !== deal.salesman_id && !who.bod) return void (await say_(`Lead ${found.name} dipegang ${deal.salesman_name || 'sales lain'} kak, jadi hanya beliau atau BOD yang bisa mengubahnya.`));
@@ -218,6 +221,7 @@ export async function handleStaffMessage(ws: string, groupId: string, waId: stri
       else { dealPatch.stage = ask.stage; dealPatch.stage_changed_at = now; moved = `Pipeline: ${stageLabel(deal.stage)} → ${stageLabel(ask.stage)}.`; }
     } else if (ask.kind === 'stage') moved = `Pipeline sudah di ${stageLabel(deal.stage)}.`;
     await db.from('crm_deals').update(dealPatch).eq('id', deal.id);
+    if (dealPatch.stage) syncDealToMetaAds(deal.id);
     if (dealPatch.stage === 'Lost') await optOutForLostDeal(ws, deal.id);
     await say_([`Siap kak ${who.name}, lead ${found.name} sudah Fefe update (bukan lead baru).`, moved, `ID Klien: ${found.client_no ?? '-'}`, `Kode lead: #${dealCode(deal.id)}`].filter(Boolean).join('\n'));
   } catch (e) { console.error('staff command failed', e); }

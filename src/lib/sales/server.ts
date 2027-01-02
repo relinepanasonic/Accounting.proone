@@ -1,4 +1,5 @@
 import { withLengthFromQuantity, type RequestItem } from '@/lib/sales/flow';
+import { syncDealToMetaAds } from '@/lib/integrations/meta-ads-sync';
 // Server-only helpers for the sales flow (not server actions: nothing here is callable from the browser).
 // They take a service-role client; the caller has already checked who is asking.
 type Db = any;
@@ -51,6 +52,7 @@ export async function completeInvoiceRequest(db: Db, requestId: string, invoiceI
 
   await db.from('invoice_requests').update({ status: 'generated', invoice_id: invoiceId, generated_at: now, generated_by: userId }).eq('id', requestId);
   await db.from('crm_deals').update({ invoice_id: invoiceId, invoice_generated_at: now, stage: 'Invoice', stage_changed_at: now }).eq('id', req.deal_id);
+  syncDealToMetaAds(req.deal_id);
   await resolveNotifications(db, req.workspace_id, 'invoice_request', requestId);
 
   const [{ data: inv }, { data: client }] = await Promise.all([
@@ -77,9 +79,11 @@ export async function completeInvoiceRequest(db: Db, requestId: string, invoiceI
  */
 export async function onInvoicePaid(db: Db, invoiceId: string) {
   const { data: deal } = await db.from('crm_deals').select('id, workspace_id, stage, title, client_id, salesman_id, paid_at').eq('invoice_id', invoiceId).maybeSingle();
-  if (!deal || deal.paid_at) return;
+  if (!deal) return;
+  if (deal.paid_at) { syncDealToMetaAds(deal.id); return; }   // paid again after its payment was taken back
   const now = new Date().toISOString();
   await db.from('crm_deals').update({ stage: 'Deal', paid_at: now, stage_changed_at: now }).eq('id', deal.id);
+  syncDealToMetaAds(deal.id);
 
   const { data: client } = await db.from('clients').select('name').eq('id', deal.client_id).maybeSingle();
   if (deal.salesman_id) {

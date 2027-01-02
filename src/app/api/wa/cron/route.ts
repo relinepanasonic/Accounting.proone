@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { generateReports } from '@/lib/wa/report';
+import { flushAds } from '@/lib/chat/ads-link';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -21,5 +22,6 @@ export async function GET(request: Request) {
   for (const ws of workspaces) {
     try { results[ws] = await generateReports(ws); } catch (e: any) { results[ws] = { error: e?.message || String(e) }; }
   }
-  return NextResponse.json({ ok: true, results }, { headers: { 'Cache-Control': 'no-store' } });
+  const digitalAds = await flushAds();                            // leads and sales of our clients that Digital Ads did not accept before
+  return NextResponse.json({ ok: true, results, digitalAds }, { headers: { 'Cache-Control': 'no-store' } });
 }

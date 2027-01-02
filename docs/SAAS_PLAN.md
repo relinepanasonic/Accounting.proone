@@ -22,6 +22,8 @@ One login for the client, three parts:
 - **Knowledge per client:** a product and price list plus documents. Short lists are given to the AI whole; long ones are searched per question.
 - **Sign-in without a password:** only people on the client list. Oli sends a one-time link to the WhatsApp number on the list. A client user opens the chat dashboard only, never the ERP.
 
+- **Digital Ads per client:** paste the client's Workspace Secret on the Clients page and confirm the name. New leads (with the [REF-...] tag of the ad) and sales written down with the Sold button go to that client there. Nothing is matched by name, and customers' phone numbers are not sent.
+
 Not for clients yet: photos, broadcasts, meetings, pipeline, flows, Instagram and Messenger, Oli's reports, Meta Ads, billing.
 
 ## What blocked a second client on 1 January

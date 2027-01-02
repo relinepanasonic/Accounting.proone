@@ -16,6 +16,8 @@ import { handleStaffMessage, staffOf } from './staff-commands';
 import { markLostLead } from './lost-lead';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { clientMayReply } from './clients';
+import { reportLead } from './ads-link';
+import { salesWorkspaceId } from './auth';
 
 /**
  * What happens after a sales chat message is saved, the same for WhatsApp, Instagram and Messenger. One sequence, in this order:
@@ -79,7 +81,13 @@ export async function afterClientMessage(device: BotDevice, parsed: ParsedWaMess
       await db.from('wa_bot_chats').upsert({ group_id: groupId, workspace_id: ws, status: 'off', reason: 'The customer asked not to be contacted.', updated_at: new Date().toISOString() }, { onConflict: 'group_id' });
       return;
     }
-    if (!(await clientMayReply(ws))) return;
-    await runSalesBot(device, parsed, groupId);
+    // a new lead for Digital Ads, when the client is connected; our own team trying the link is not one. Fefe does not wait for it.
+    const lead = (async () => {
+      const home = await salesWorkspaceId();
+      if (home && (await staffOf(home, parsed.chatId))) return;
+      await captureLeadSource(ws, groupId);
+      await reportLead(ws, groupId);
+    })().catch((e) => console.error('client lead failed', e));
+    try { if (await clientMayReply(ws)) await runSalesBot(device, parsed, groupId); } finally { await lead; }
   } catch (e) { console.error('client message failed', e); }
 }

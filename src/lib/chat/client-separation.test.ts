@@ -72,7 +72,7 @@ describe('what a client may call', () => {
     const root = join(process.cwd(), 'src/app/api/v1/chat'); const open: string[] = [];
     const walk = (d: string) => readdirSync(d).forEach((f) => { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f === 'route.ts') { const s = readFileSync(p, 'utf8'); if (/client: true/.test(s)) { const n = p.slice(root.length + 1).replace(/\\/g, '/').replace('/route.ts', ''); open.push(n); if (n !== 'me') expect(s, n).toContain('me.workspaceId'); } } });
     walk(root);
-    expect(open.sort()).toEqual(['bible', 'bible/[id]', 'bible/ask', 'bible/ingest', 'bible/settings', 'bible/upload-url', 'conversations', 'conversations/[id]', 'conversations/[id]/ignore', 'conversations/[id]/labels', 'conversations/[id]/notes', 'conversations/[id]/resolve', 'conversations/[id]/send', 'conversations/[id]/status', 'conversations/[id]/suggest', 'labels', 'labels/[id]', 'me', 'products', 'products/[id]', 'quick-replies', 'quick-replies/[id]', 'stats'].sort());
+    expect(open.sort()).toEqual(['bible', 'bible/[id]', 'bible/ask', 'bible/ingest', 'bible/settings', 'bible/upload-url', 'conversations', 'conversations/[id]', 'conversations/[id]/ignore', 'conversations/[id]/labels', 'conversations/[id]/notes', 'conversations/[id]/resolve', 'conversations/[id]/sale', 'conversations/[id]/send', 'conversations/[id]/status', 'conversations/[id]/suggest', 'labels', 'labels/[id]', 'me', 'products', 'products/[id]', 'quick-replies', 'quick-replies/[id]', 'stats'].sort());
   });
 });
 

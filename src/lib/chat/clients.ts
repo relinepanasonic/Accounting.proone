@@ -17,6 +17,7 @@ export interface ClientUser { id: string; name: string; email: string; phone: st
 export interface ClientRow {
   id: string; name: string; code: string; mode: NumberMode; status: 'active' | 'paused'; phone: string | null; link: string | null; connected: boolean; webhookUrl: string | null;
   fefeOn: boolean; replies: number; replyLimit: number; products: number; documents: number; chats: number; users: ClientUser[]; createdAt: string;
+  /** the same client in Digital Ads, when connected */ ads: { name: string; since: string; sent: number; waiting: number; error: string | null } | null;
 }
 
 const monthStart = (now = new Date()) => { const d = new Date(now.getTime() + 7 * 3600_000); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 7 * 3600_000).toISOString(); };
@@ -55,10 +56,15 @@ export async function listClients(): Promise<ClientRow[]> {
     const [replies, products, documents, chats] = await Promise.all([
       aiRepliesThisMonth(ws), count('chat_products', ws, (q) => q.eq('active', true)), count('ai_bible_docs', ws, (q) => q.eq('active', true)), count('wa_groups', ws, (q) => q.eq('is_group', false)),
     ]);
+    const [sent, waiting, bad] = r.ads_connected_at ? await Promise.all([
+      count('chat_ads_queue', ws, (q) => q.not('sent_at', 'is', null)), count('chat_ads_queue', ws, (q) => q.eq('waiting', true)),
+      db.from('chat_ads_queue').select('last_error').eq('workspace_id', ws).eq('waiting', true).not('last_error', 'is', null).limit(1).maybeSingle(),
+    ]) : [0, 0, null];
     return {
       id: ws, name: r.name, code: r.code, mode: r.number_mode, status: r.status, phone: own ? dev?.phone ?? null : fefe, link: !own && fefe ? sharedLink(fefe, r.name, r.code) : null,
       connected: own ? !!r.token_set_at : !!fefe, webhookUrl: own && dev ? `${ERP_URL}/api/wa/webhook/${dev.webhook_secret}` : null,
       fefeOn: !!((cfgs || []) as any[]).find((c) => c.workspace_id === ws)?.enabled, replies, replyLimit: r.reply_limit, products, documents, chats, createdAt: r.created_at,
+      ads: r.ads_connected_at ? { name: r.ads_client_name, since: r.ads_connected_at, sent, waiting, error: (bad?.data as any)?.last_error ?? null } : null,
       users: ((users || []) as any[]).filter((u) => u.workspace_id === ws).map((u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, active: u.active, lastSeenAt: u.last_seen_at, lastLinkAt: u.last_link_at })),
     } as ClientRow;
   }));

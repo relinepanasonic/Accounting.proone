@@ -46,7 +46,7 @@ export function dashboardNumbers(t: DashboardTelemetry) {
 /** The same numbers as the dashboard pages, read with the service role (no login). */
 export async function loadErpDashboards(opts: { year: number; month: number | null; company?: string | null; onlyTotal?: boolean }) {
   const db = createAdminClient();
-  const { data: ws } = await db.from('workspaces').select('id, name');
+  const { data: ws } = await db.from('workspaces').select('id, name').eq('is_client', false);
   const workspaces = (ws || []) as Array<{ id: string; name: string }>;
   const ctxFor = (id: string) => ({ activeWorkspaceId: id, activeWorkspaceName: workspaces.find((w) => w.id === id)?.name || '', userEmail: founderEmails()[0], availableWorkspaces: workspaces } as any);
 

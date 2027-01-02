@@ -28,6 +28,7 @@ export async function getNewwaveWorkspaceId(supabaseAdmin: any): Promise<string>
     .from('workspaces')
     .select('id')
     .ilike('name', '%New Wave%')
+    .eq('is_client', false)
     .limit(1)
     .maybeSingle();
 

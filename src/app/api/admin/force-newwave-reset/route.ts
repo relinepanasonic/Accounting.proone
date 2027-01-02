@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     }
 
     // Find New Wave Workspace
-    const { data: workspaces } = await supabase.from('workspaces').select('id, name');
+    const { data: workspaces } = await supabase.from('workspaces').select('id, name').eq('is_client', false);
     const newWaveWs = workspaces?.find((w: any) => w.name.toLowerCase().includes('new wave'));
     
     if (!newWaveWs) {

@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { askBotModel } from './model';
 import { loadKnowledge, loadSocialScript } from '@/lib/chat/bible';
+import { productsFor } from '@/lib/chat/products';
 import { availableSlots, bookMeeting, meetingContext, moveMeeting, setMeetingStatus, meetSettings } from '@/lib/chat/meetings';
 import { offerSlots, slotLabel } from '@/lib/chat/meet-rules';
 import { recordBotMessage } from './store';
@@ -73,13 +74,15 @@ export async function runSalesBot(device: BotDevice, m: ParsedWaMessage, groupId
 
   // Instagram and Messenger: people ask how to sell more on the marketplaces, so the bot follows the DM script there (and the same knowledge for prices).
   const channel = isMetaChat(m.chatId) ? 'social' : 'whatsapp';
-  const [knowledge, socialScript, meet] = await Promise.all([
-    loadKnowledge(ws), channel === 'social' ? loadSocialScript(ws) : Promise.resolve(''),
+  const asked = history.filter((t) => t.from === 'lead').slice(-4).map((t) => t.text).join(' ');
+  const [base, products, socialScript, meet] = await Promise.all([
+    loadKnowledge(ws), productsFor(ws, asked), channel === 'social' ? loadSocialScript(ws) : Promise.resolve(''),
     meetingContext(ws, groupId).catch(() => null),             // the goal: a free consultation (free times to offer, or the booking)
   ]);
+  const knowledge = [products, base].filter(Boolean).join('\n\n');
   const allowed = `${knowledge}\n${socialScript}`;   // links may come from either
   const { system, prompt } = buildBotPrompt({
-    persona: cfg.persona_name, company: cfg.company_name, knowledge, history, replyNo, channel, socialScript,
+    persona: cfg.persona_name, company: cfg.company_name, forClient: cfg.is_client === true, knowledge, history, replyNo, channel, socialScript,
     meeting: meet?.enabled ? { minutes: meet.minutes, offer: meet.offer, days: meet.days, booked: meet.booked } : null,
     deck: !!validDeckUrl(cfg.deck_url),
     inHours: inOpenHours(new Date(), cfg.hours_from || '08:00', cfg.hours_to || '21:00'),

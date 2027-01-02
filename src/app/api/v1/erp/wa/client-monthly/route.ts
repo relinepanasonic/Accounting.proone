@@ -29,7 +29,7 @@ function parse(source: unknown, store: unknown, workspace: unknown, month: unkno
 }
 
 async function activeWorkspace(db: ReturnType<typeof createAdminClient>) {
-  const { data: dev } = await db.from('wa_devices').select('workspace_id').eq('active', true).limit(1).maybeSingle();
+  const { data: dev } = await db.from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false).limit(1).maybeSingle();
   return dev?.workspace_id as string | undefined;
 }
 

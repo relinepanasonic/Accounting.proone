@@ -9,6 +9,8 @@ export interface BotTurn { from: 'lead' | 'team'; text: string }
 export interface BotPromptInput {
   persona: string;
   company: string;
+  /** One of our clients' shops: the customer buys THEIR products (at our own company the lead is a seller, asked about their shop). */
+  forClient?: boolean;
   knowledge: string;
   history: BotTurn[];          // oldest first, including the new message last
   inHours: boolean;
@@ -131,7 +133,9 @@ export function buildBotPrompt(i: BotPromptInput): { system: string; prompt: str
     'ATURAN',
     '- Jawab HANYA dari bagian PENGETAHUAN di bawah. Jangan mengarang harga, paket, janji, diskon, atau hasil.',
     '- Kalau jawabannya tidak ada di PENGETAHUAN, katakan dengan jujur bahwa kamu cek dulu dengan tim, dan set handoff = true.',
-    '- Tujuan balasan pertama: menyapa, lalu tanya satu hal yang membantu tim: nama kakak dan toko / produk yang dijual, atau apa kebutuhannya.',
+    i.forClient
+      ? '- Kalau kakak sudah bertanya sesuatu, langsung jawab pertanyaannya. Kalau baru menyapa, sapa balik lalu tanya produk apa yang dicari. Sebut harga persis seperti di daftar; harga yang belum diisi dicek dulu ke tim.\n- Kode seperti #KOPI1234 di pesan hanya penanda link: abaikan dan jangan disebut.'
+      : '- Tujuan balasan pertama: menyapa, lalu tanya satu hal yang membantu tim: nama kakak dan toko / produk yang dijual, atau apa kebutuhannya.',
     '- Jangan minta data sensitif (password, OTP, nomor kartu). Jangan kirim link yang tidak ada di PENGETAHUAN.',
     '- Kalau ditanya apakah kamu bot / AI / manusia, jawab jujur: kamu asisten virtual tim, dan tim akan lanjut membantu.',
     '- Kalau kakak minta bicara dengan orang, komplain, nego harga, atau mau bayar: ucapkan tim akan segera menghubungi, dan set handoff = true.',

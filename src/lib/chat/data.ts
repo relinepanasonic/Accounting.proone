@@ -1,3 +1,4 @@
+import { productsFor } from './products';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { syncFinishedStages } from './finished-sync';
 import { dealCode } from './deal-edit-rules';
@@ -397,13 +398,15 @@ export async function deleteQuickReply(ws: string, id: string): Promise<{ ok: tr
 export async function suggestReply(ws: string, groupId: string, by: Who): Promise<{ ok: true; text: string; model: string } | Fail> {
   if (!(await ownGroup(ws, groupId))) return fail(404, 'Chat not found.');
   const db = createAdminClient();
-  const [{ data: cfg }, { data: msgs }, knowledge] = await Promise.all([
+  const [{ data: cfg }, { data: msgs }, base] = await Promise.all([
     db.from('wa_bot_config').select('persona_name, company_name').eq('workspace_id', ws).maybeSingle(),
     db.from('wa_messages').select('body, media_type, is_from_me, sent_at').eq('group_id', groupId).order('sent_at', { ascending: false }).limit(14),
     loadKnowledge(ws),
   ]);
   const history = (msgs || []).reverse().map((m: any) => ({ from: (m.is_from_me ? 'team' : 'lead') as 'team' | 'lead', text: m.body || `(${m.media_type || 'pesan'})` }));
   if (!history.length) return fail(400, 'There is nothing to answer yet.');
+  const products = await productsFor(ws, history.filter((t) => t.from === 'lead').slice(-4).map((t) => t.text).join(' '));
+  const knowledge = [products, base].filter(Boolean).join('\n\n');
   const { system, prompt } = buildSuggestPrompt({ persona: cfg?.persona_name || 'Fefe', company: cfg?.company_name || 'Prof Toko Online', knowledge, agentName: by.name, history });
   try {
     const out = await askBotModel(system, prompt);

@@ -8,4 +8,4 @@ export const dynamic = 'force-dynamic';
 export const POST = chatRoute(async ({ me, id, body }) => {
   if (!['bot', 'human', 'off'].includes(body?.status)) return { ok: false as const, status: 400, error: 'status must be bot, human or off.' };
   return chat.setChatStatus(me.workspaceId, id, body.status, me);
-}, { needsBody: true });
+}, { needsBody: true, client: true });

@@ -58,7 +58,7 @@ export async function runHealthWatch(now = new Date()): Promise<number> {
   try {
     if (now.getUTCMinutes() % 10 !== 0) return 0;
     const db = createAdminClient();
-    const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id, health_alerts').limit(20);
+    const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id, health_alerts').eq('is_client', false).limit(20);
     let sent = 0;
     for (const c of (cfgs || []) as Array<{ workspace_id: string; health_alerts: Record<string, string> | null }>) {
       const alerts = { ...(c.health_alerts || {}) };

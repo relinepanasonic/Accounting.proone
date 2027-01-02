@@ -2,7 +2,8 @@ import { NextResponse, after } from 'next/server';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { parseFonnteWebhook, readWebhookPayload } from '@/lib/wa/parse-webhook';
 import { deviceBySecret, ingestMessage } from '@/lib/wa/ingest';
-import { afterSalesMessage } from '@/lib/chat/inbound';
+import { afterClientMessage, afterSalesMessage } from '@/lib/chat/inbound';
+import { sharedClientFor } from '@/lib/chat/clients';
 import { handleSalesGroupMessage } from '@/lib/chat/group-consultant';
 import { isLidDuplicate, removeLidTwin } from '@/lib/wa/lid-twin';
 import { pingCodeOf } from '@/lib/chat/ping-rules';
@@ -47,8 +48,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ secret: st
       return NextResponse.json({ ok: true, ignored: true }, { headers: NO_STORE });
     }
 
+    // A client's own number: private chats only, saved in the client's company and answered with the client's knowledge. Its groups are not read at all.
+    if (device.is_client && parsed.isGroup) {
+      await logCall(device, 'ignored', 'group message on a client number (not saved)', contentType, null);
+      return NextResponse.json({ ok: true, group: true }, { headers: NO_STORE });
+    }
+
     // Oli's connection test: noted as arrived, and nothing else (no chat, no lead, no answer).
-    const ping = device.role === 'sales' && !parsed.isGroup ? pingCodeOf(parsed.body) : null;
+    const ping = device.role === 'sales' && !device.is_client && !parsed.isGroup ? pingCodeOf(parsed.body) : null;
     if (ping) {
       await recordPingSeen(device.workspace_id, ping);
       await logCall(device, 'ignored', 'connection test from Oli', contentType, null);
@@ -61,6 +68,17 @@ export async function POST(request: Request, ctx: { params: Promise<{ secret: st
       after(() => handleSalesGroupMessage(device, parsed));
       await logCall(device, 'ignored', 'group message on the sales number (not saved)', contentType, null);
       return NextResponse.json({ ok: true, group: true }, { headers: NO_STORE });
+    }
+
+    // Fefe's number can be shared: a message for one of our clients goes to that client's company, and never into our own chats.
+    const client = device.is_client ? device : device.role === 'sales' ? await sharedClientFor(device, parsed) : null;
+    if (client) {
+      if (await isLidDuplicate(client.id, parsed).catch(() => false)) return NextResponse.json({ ok: true, duplicate: true }, { headers: NO_STORE });
+      const res = await ingestMessage(client, parsed, {});
+      if (res.stored && res.isNew) await removeLidTwin(client.id, parsed).catch((e) => console.error('lid twin cleanup failed', e));
+      await logCall(device, res.stored ? 'stored' : 'ignored', res.reason ?? 'client chat (text not kept in this log)', contentType, null);
+      if (res.stored && res.isNew) after(() => afterClientMessage(client, parsed, res));
+      return NextResponse.json({ ok: true, stored: res.stored }, { headers: NO_STORE });
     }
 
     // one message can arrive twice: with the hidden WhatsApp id (@lid) and with the real number. The hidden-id copy is not a chat of its own.

@@ -2,11 +2,12 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { askBotModel } from '@/lib/wa/bot/model';
 import { lessonsBlock } from './lessons-rules';
+import { productsFor } from './products';
 import { forget, memo } from './cache';
 import { DEFAULT_SOCIAL_SCRIPT, SOCIAL_KIND, SOCIAL_TITLE } from '@/lib/wa/bot/social-script';
 import { validDeckUrl } from '@/lib/wa/bot/deck';
 import { saveStageSettings, stageSettings } from './pipeline';
-import { ASK_SYSTEM, BIBLE_BUCKET, buildKnowledge, checkUpload, DECK_SYSTEM, DECK_USER, storagePath, type BibleDocText } from './bible-text';
+import { ASK_SYSTEM, BIBLE_BUCKET, buildKnowledge, checkUpload, deckSystem, DECK_USER, storagePath, type BibleDocText } from './bible-text';
 
 /**
  * The AI Kamus (server side): the Sales Deck and other documents the sales bot and "Suggest reply" read.
@@ -60,13 +61,13 @@ export async function createUploadUrl(ws: string, fileName: string, size: number
 const MODELS = ['claude-sonnet-5-5', 'claude-haiku-5-5'];
 
 /** Claude reads the whole PDF (text and pictures) and writes out the packages, prices and terms. */
-export async function readDeck(pdf: Uint8Array): Promise<{ text: string; model: string }> {
+export async function readDeck(pdf: Uint8Array, company = 'Prof Toko Online'): Promise<{ text: string; model: string }> {
   const client = new Anthropic({ timeout: 110_000, maxRetries: 0 });
   const errors: string[] = [];
   for (const model of MODELS) {
     try {
       const res: any = await client.messages.create({
-        model, max_tokens: 8000, system: DECK_SYSTEM,
+        model, max_tokens: 8000, system: deckSystem(company),
         messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Buffer.from(pdf).toString('base64') } }, { type: 'text', text: DECK_USER }] }],
       } as any);
       let text = '';
@@ -105,7 +106,7 @@ export async function ingestDeck(ws: string, input: { path: string; title: strin
   const id = (row as any).id as string;
 
   try {
-    const { text } = await readDeck(bytes);
+    const { text } = await readDeck(bytes, await companyName(ws));
     const now = new Date().toISOString();
     // The new version takes over: the one it replaces is switched off (and kept).
     if (input.replaces) await db.from('ai_bible_docs').update({ active: false }).eq('id', input.replaces).eq('workspace_id', ws);
@@ -156,6 +157,12 @@ export async function deleteDoc(ws: string, id: string, by = ''): Promise<{ ok: 
   return error ? fail(500, error.message) : { ok: true };
 }
 
+/** The name the AI uses for this company. */
+async function companyName(ws: string): Promise<string> {
+  const { data } = await createAdminClient().from('wa_bot_config').select('company_name').eq('workspace_id', ws).maybeSingle();
+  return String((data as any)?.company_name || '').trim() || 'Prof Toko Online';
+}
+
 // ---------------------------------------------------------------- what the AI reads
 /** The bot script plus every active document: the one text the bot, "Suggest reply" and the question box read. Kept for 30 seconds, dropped on every change. */
 export const loadKnowledge = (ws: string, scriptOverride?: string) => memo(`knowledge:${ws}${scriptOverride === undefined ? '' : ':o'}`, 30_000, async () => {
@@ -195,7 +202,8 @@ export async function askBible(ws: string, question: string): Promise<{ ok: true
   if (!q) return fail(400, 'Type a question first.');
   if (q.length > 500) return fail(400, 'The question is too long.');
   try {
-    const out = await askBotModel(ASK_SYSTEM(await loadKnowledge(ws)), q, { json: false });
+    const [company, products, knowledge] = await Promise.all([companyName(ws), productsFor(ws, q), loadKnowledge(ws)]);
+    const out = await askBotModel(ASK_SYSTEM([products, knowledge].filter(Boolean).join('\n\n'), company), q, { json: false });
     return { ok: true, answer: out.text.trim(), model: out.model };
   } catch (e: any) {
     return fail(502, `The AI could not answer: ${String(e?.message || e).slice(0, 160)}`);

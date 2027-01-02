@@ -1,4 +1,5 @@
 import { chatRoute } from '@/lib/chat/http';
+import { clientSettings } from '@/lib/chat/clients-rules';
 import { BIBLE_EDITORS } from '@/lib/chat/auth';
 import * as bible from '@/lib/chat/bible';
 
@@ -9,6 +10,6 @@ export const dynamic = 'force-dynamic';
 export const GET = chatRoute(async ({ me }) => ({
   docs: await bible.listDocs(me.workspaceId),
   log: await bible.listLog(me.workspaceId),
-  settings: await bible.getSettings(me.workspaceId),
-  canEdit: (BIBLE_EDITORS as readonly string[]).includes(me.role),
-}));
+  settings: me.role === 'client' ? clientSettings(await bible.getSettings(me.workspaceId)) : await bible.getSettings(me.workspaceId),
+  canEdit: me.role === 'client' || (BIBLE_EDITORS as readonly string[]).includes(me.role),
+}), { client: true });

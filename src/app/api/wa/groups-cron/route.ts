@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   }
   const db = createAdminClient();
   const [{ data: devices }, { data: settings }] = await Promise.all([
-    db.from('wa_devices').select('workspace_id').eq('active', true),
+    db.from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false),
     db.from('wa_settings').select('workspace_id, group_sync_refresh'),
   ]);
   const refreshOf = new Map((settings || []).map((s: any) => [s.workspace_id as string, !!s.group_sync_refresh]));

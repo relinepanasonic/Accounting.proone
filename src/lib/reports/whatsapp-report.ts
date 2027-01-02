@@ -71,7 +71,7 @@ type Db = ReturnType<typeof createAdminClient>;
 export async function salesSection(db: Db, plan: ReportPlan) {
   const { data: deals } = await db.from('crm_deals').select('salesman_name, stage, created_at, invoice_generated_at').neq('stage', 'Archived');
   // The sales team is the one set in the chat dashboard (Herlan, Velly...); an old report line for anyone else is not listed. Without a team, the old rule.
-  const { data: cfg } = await db.from('wa_bot_config').select('sales_team').not('sales_team', 'is', null).limit(1).maybeSingle();
+  const { data: cfg } = await db.from('wa_bot_config').select('sales_team').eq('is_client', false).not('sales_team', 'is', null).limit(1).maybeSingle();
   const team = (((cfg as any)?.sales_team || []) as Array<{ name?: string }>).map((t) => String(t?.name || '').trim()).filter(Boolean);
   const { data: members } = await db.from('workspace_members').select('user_id').eq('role', 'sales');
   const ids = Array.from(new Set((members || []).map((m: any) => m.user_id)));

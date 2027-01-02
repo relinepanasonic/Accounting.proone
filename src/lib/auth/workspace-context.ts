@@ -89,6 +89,7 @@ export const getAuthenticatedWorkspaceContext = cache(async (
       const { data: allWorkspaces } = await adminClient
         .from('workspaces')
         .select('id, name')
+        .eq('is_client', false)
         .order('created_at', { ascending: true });
         
       if (allWorkspaces && allWorkspaces.length > 0) {

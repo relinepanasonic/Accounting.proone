@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const dry = new URL(request.url).searchParams.get('dry') === '1';
-  const { data } = await createAdminClient().from('wa_devices').select('workspace_id').eq('active', true);
+  const { data } = await createAdminClient().from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false);
   const workspaces = Array.from(new Set((data || []).map((d: any) => d.workspace_id as string)));
   const results: Record<string, unknown> = {};
   for (const ws of workspaces) {

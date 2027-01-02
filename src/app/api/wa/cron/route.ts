@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   const db = createAdminClient();
-  const { data } = await db.from('wa_devices').select('workspace_id').eq('active', true);
+  const { data } = await db.from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false);
   const workspaces = Array.from(new Set((data || []).map((d: any) => d.workspace_id as string)));
   const results: Record<string, unknown> = {};
   for (const ws of workspaces) {

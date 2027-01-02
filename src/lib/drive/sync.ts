@@ -52,7 +52,7 @@ const isPaid = (i: any) => String(i.status || '').toLowerCase() === 'paid';
 export async function pendingDriveItems(limit = 20): Promise<{ items: DriveItem[]; remaining: number }> {
   const db: Db = createAdminClient();
   // The company code goes in the file name: two companies can hold an invoice with the same number.
-  const { data: workspaces } = await db.from('workspaces').select('id, name');
+  const { data: workspaces } = await db.from('workspaces').select('id, name').eq('is_client', false);
   const codeOf = (i: any) => workspaceCode(i.workspace_id, (workspaces || []).find((w: any) => w.id === i.workspace_id)?.name);
 
   // The invoices with their lines (explicit columns: the row also holds the uploaded tax documents, which are large).

@@ -23,7 +23,7 @@ async function fees(): Promise<FeeData | null> {
 /** The workspace of the WhatsApp sales number, and the bot's settings there. Null when the bot is switched off. */
 async function salesBot() {
   const db = createAdminClient();
-  const { data: devs } = await db.from('wa_devices').select('id, workspace_id, phone').eq('role', 'sales').eq('active', true);
+  const { data: devs } = await db.from('wa_devices').select('id, workspace_id, phone').eq('role', 'sales').eq('active', true).eq('is_client', false);
   const device = ((devs || []) as Array<{ id: string; workspace_id: string; phone: string }>).find((d) => !/^(ig|fb):/.test(d.phone));
   if (!device) return null;
   const { data: cfg } = await db.from('wa_bot_config').select('enabled, persona_name, company_name').eq('workspace_id', device.workspace_id).maybeSingle();

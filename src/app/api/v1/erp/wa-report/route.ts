@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const db = createAdminClient();
     let ws = url.searchParams.get('workspace');
     if (!ws) {
-      const { data } = await db.from('wa_devices').select('workspace_id').eq('active', true).limit(1).maybeSingle();
+      const { data } = await db.from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false).limit(1).maybeSingle();
       ws = data?.workspace_id || null;
     }
     if (!ws) return NextResponse.json({ send: false, date, reason: 'no device' }, { headers: { 'Cache-Control': 'no-store' } });

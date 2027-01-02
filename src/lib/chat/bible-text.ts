@@ -52,8 +52,8 @@ export const daysSince = (iso: string, now = new Date()) => Math.max(0, Math.flo
 /** The prices of a document are "old" after 30 days: the page warns, because the AI will keep quoting them. */
 export const isStale = (iso: string, now = new Date()) => daysSince(iso, now) >= STALE_DAYS;
 
-export const DECK_SYSTEM = [
-  'Kamu membaca Sales Deck sebuah perusahaan jasa (Prof Toko Online) dan menuliskannya sebagai teks biasa yang akan dibaca asisten sales (AI) untuk menjawab calon pelanggan.',
+export const deckSystem = (company: string) => [
+  `Kamu membaca dokumen penjualan (sales deck, katalog atau daftar harga) dari ${company} dan menuliskannya sebagai teks biasa yang akan dibaca asisten sales (AI) untuk menjawab calon pelanggan.`,
   'Tulis dalam Bahasa Indonesia, teks biasa, tanpa Markdown (tanpa tanda bintang atau pagar).',
   'Isi: 1) tentang perusahaan dan layanan; 2) SETIAP paket atau produk dengan nama persis seperti di deck, HARGA persis (angka dan satuan, per bulan atau sekali bayar), dan apa saja yang termasuk; 3) syarat, durasi kontrak, promo, bonus, dan catatan penting; 4) pertanyaan yang sering muncul bila ada; 5) kontak atau alur pemesanan bila ada.',
   'Salin angka PERSIS seperti tertulis. Jangan membulatkan, jangan menghitung ulang, jangan mengarang. Kalau ada bagian yang tidak terbaca atau gambarnya tidak jelas, tulis [TIDAK TERBACA: halaman N] di tempatnya.',
@@ -62,8 +62,8 @@ export const DECK_SYSTEM = [
 
 export const DECK_USER = 'Baca seluruh deck ini dan tuliskan isinya sesuai instruksi.';
 
-export const ASK_SYSTEM = (knowledge: string) => [
-  'Kamu membantu tim sales Prof Toko Online menjawab pertanyaan tentang paket, harga, dan layanan.',
+export const ASK_SYSTEM = (knowledge: string, company = 'Prof Toko Online') => [
+  `Kamu membantu tim sales ${company} menjawab pertanyaan tentang produk, paket, harga, dan layanan.`,
   'Jawab HANYA dari PENGETAHUAN di bawah, singkat dan jelas, Bahasa Indonesia. Sebut nama paket dan harga persis seperti tertulis.',
   'Kalau jawabannya tidak ada di PENGETAHUAN, katakan terus terang: "Itu belum ada di AI Kamus." Jangan mengarang.',
   '',

@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/api/supabase-admin';
 import { sendWhatsApp, type SendResult } from '@/lib/wa/send';
 import { sendMeta, sendTyping } from '@/lib/meta/send';
+import { sendKeyFor } from './client-send';
 import { chatChannel, metaUserId, replyWindowOpen, windowClosedText } from './channel';
 
 /**
@@ -20,8 +21,9 @@ export const humanPauseMs = (waId: string, min: number, spread: number): number 
 export async function sendToChat(groupId: string, waId: string, text: string): Promise<SendResult> {
   const channel = chatChannel(waId);
   if (channel === 'whatsapp') {
-    if (!process.env.FONNTE_TOKEN_SALES) return { ok: false, parts: 0, detail: 'The sales number is not connected (FONNTE_TOKEN_SALES is missing on the server).' };
-    return sendWhatsApp([waId], text, { token: process.env.FONNTE_TOKEN_SALES });
+    const key = await sendKeyFor(groupId);
+    if (!key.ok) return { ok: false, parts: 0, detail: key.detail };
+    return sendWhatsApp([waId], text, { token: key.token });
   }
   const token = process.env.META_PAGE_TOKEN;
   if (!token) return { ok: false, parts: 0, detail: 'Instagram and Messenger are not connected (META_PAGE_TOKEN is missing on the server).' };

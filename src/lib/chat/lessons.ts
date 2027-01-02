@@ -100,7 +100,7 @@ export async function runLessonCollection(now = new Date()): Promise<number> {
     if (j.getUTCDay() !== 1 || j.getUTCHours() < 8) return 0;
     const db = createAdminClient();
     const before = new Date(now.getTime() - 6 * 86400000).toISOString();
-    const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id').or(`lessons_at.is.null,lessons_at.lt.${before}`).limit(20);
+    const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id').eq('is_client', false).or(`lessons_at.is.null,lessons_at.lt.${before}`).limit(20);
     let n = 0;
     for (const c of (cfgs || []) as Array<{ workspace_id: string }>) {
       await db.from('wa_bot_config').update({ lessons_at: now.toISOString() }).eq('workspace_id', c.workspace_id);       // claimed first

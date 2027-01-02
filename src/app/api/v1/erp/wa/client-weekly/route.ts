@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
   try {
     const db = createAdminClient();
-    const { data: dev } = await db.from('wa_devices').select('workspace_id').eq('active', true).limit(1).maybeSingle();
+    const { data: dev } = await db.from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false).limit(1).maybeSingle();
     if (!dev) return reply({ error: 'no_device', message: 'No WhatsApp device is connected in the ERP.' }, 503);
     const ws: string = dev.workspace_id;
 

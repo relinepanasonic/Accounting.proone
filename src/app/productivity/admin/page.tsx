@@ -48,7 +48,7 @@ export default async function AdminPerformancePage({ searchParams }: { searchPar
   };
 
   // Which weekly reports were already made / sent (the 6th step of the checklist)
-  const { data: dev } = await createAdminClient().from('wa_devices').select('workspace_id').eq('active', true).limit(1).maybeSingle();
+  const { data: dev } = await createAdminClient().from('wa_devices').select('workspace_id').eq('active', true).eq('is_client', false).limit(1).maybeSingle();
   const reports = dev?.workspace_id ? await loadReportStatuses(dev.workspace_id, from, to) : {};
 
   // A client that churned is left out: its stores do not count in the Admin Performance (no late uploads, no reports).

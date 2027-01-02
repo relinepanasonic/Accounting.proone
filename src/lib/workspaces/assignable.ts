@@ -11,7 +11,7 @@ export async function assignableWorkspaces(ctx: Pick<Ctx, 'role' | 'availableWor
   const own = ctx.availableWorkspaces.map((w) => ({ id: w.id, name: w.name }));
   if (ctx.role !== 'founder') return own;
   try {
-    const { data } = await createAdminClient().from('workspaces').select('id, name').order('name');
+    const { data } = await createAdminClient().from('workspaces').select('id, name').eq('is_client', false).order('name');
     return (data || []).length ? (data as Array<{ id: string; name: string }>) : own;
   } catch {
     return own;

@@ -191,7 +191,7 @@ export async function gatherCompanyReport(code: ReportCompany, data: ReportData)
 
   // New customer = first invoice of that customer falls in the period; recurring = bought before and again in the period.
   const db = createAdminClient();
-  const { data: ws } = await db.from('workspaces').select('id, name');
+  const { data: ws } = await db.from('workspaces').select('id, name').eq('is_client', false);
   const wsId = (ws || []).find((w: any) => (code === 'PLIG' ? w.id === PT_WORKSPACE_ID : /prof toko/i.test(w.name)))?.id as string | undefined;
   const { data: inv } = await db.from('invoices').select('issue_date, status, workspace_id, assigned_workspace_id, clients(name)').eq('is_quotation', false).lte('issue_date', data.plan.to);
   const mine = (inv || []).filter((i: any) => {

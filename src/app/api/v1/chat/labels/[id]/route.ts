@@ -6,4 +6,4 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** DELETE /api/v1/chat/labels/<id>: remove a label from every chat. Admins only. */
-export const DELETE = chatRoute(({ me, id }) => crm.deleteLabel(me.workspaceId, id), { roles: BIBLE_EDITORS });
+export const DELETE = chatRoute(({ me, id }) => crm.deleteLabel(me.workspaceId, id), { roles: BIBLE_EDITORS, client: true });

@@ -15,4 +15,4 @@ export const GET = chatRoute(async ({ me, request }) => {
   const rawStage = url.searchParams.get('stage') || '';
   const stage = rawStage === 'none' || (PIPELINE_STAGES as readonly string[]).includes(rawStage) ? rawStage : '';
   return { me: { id: me.userId, name: me.name, role: me.role }, ...(await chat.listConversations(me.workspaceId, filter, (url.searchParams.get('q') || '').slice(0, 80), me.userId, /^[0-9a-f-]{36}$/i.test(label) ? label : '', stage)) };
-});
+}, { client: true });

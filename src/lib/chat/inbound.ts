@@ -15,6 +15,7 @@ import { doNotContact } from './do-not-contact';
 import { handleStaffMessage, staffOf } from './staff-commands';
 import { markLostLead } from './lost-lead';
 import { createAdminClient } from '@/lib/api/supabase-admin';
+import { clientMayReply } from './clients';
 
 /**
  * What happens after a sales chat message is saved, the same for WhatsApp, Instagram and Messenger. One sequence, in this order:
@@ -59,4 +60,26 @@ export async function afterSalesMessage(device: BotDevice, parsed: ParsedWaMessa
   if (!parsed.isGroup && !parsed.isFromMe) await autoStage(device.workspace_id, groupId, parsed.chatId, { text: parsed.body || '' });
   const flow = await runFlowsFor(device, parsed, groupId).catch((e) => { console.error('flows failed', e); return { handled: false }; });
   if (!flow.handled) await runSalesBot(device, parsed, groupId).catch((e) => console.error('sales bot failed', e));
+}
+
+/**
+ * A message for one of our CLIENTS. Short on purpose: none of our own steps (team commands, our pipeline, our meetings, our lead sources) may run on a client's
+ * customer. Fefe answers from the client's own knowledge and prices, when the client is active and has AI replies left this month. Never throws.
+ */
+export async function afterClientMessage(device: BotDevice, parsed: ParsedWaMessage, res: IngestResult): Promise<void> {
+  if (!res.stored || !res.isNew || !res.groupId || parsed.isGroup || parsed.isFromMe) return;
+  const groupId = res.groupId; const ws = device.workspace_id;
+  if (parsed.mediaUrl && res.messageId) void archiveInboundMedia(ws, groupId, res.messageId, parsed.mediaUrl, parsed.mediaType);
+  try {
+    const db = createAdminClient();
+    const { data: st } = await db.from('chat_state').select('ignored').eq('group_id', groupId).maybeSingle();
+    if ((st as any)?.ignored) return;
+    // "STOP" or a clear "don't contact me": Fefe is quiet in this chat from now on; a person can still read it
+    if (isStopWord(parsed.body) || doNotContact(parsed.body)) {
+      await db.from('wa_bot_chats').upsert({ group_id: groupId, workspace_id: ws, status: 'off', reason: 'The customer asked not to be contacted.', updated_at: new Date().toISOString() }, { onConflict: 'group_id' });
+      return;
+    }
+    if (!(await clientMayReply(ws))) return;
+    await runSalesBot(device, parsed, groupId);
+  } catch (e) { console.error('client message failed', e); }
 }

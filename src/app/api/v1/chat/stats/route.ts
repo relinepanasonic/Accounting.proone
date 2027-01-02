@@ -10,4 +10,4 @@ export const GET = chatRoute(async ({ me, request }) => {
   const d = Number(new URL(request.url).searchParams.get('days'));
   const days = (ALLOWED_DAYS as readonly number[]).includes(d) ? d : 30;
   return { ...(await loadStats(me.workspaceId, days)) };
-});
+}, { client: true });

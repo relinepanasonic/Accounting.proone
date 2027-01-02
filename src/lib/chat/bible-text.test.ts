@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ASK_SYSTEM, buildKnowledge, checkUpload, daysSince, DECK_SYSTEM, isStale, MAX_DECK_BYTES, storagePath, type BibleDocText } from './bible-text';
+import { ASK_SYSTEM, buildKnowledge, checkUpload, daysSince, deckSystem, isStale, MAX_DECK_BYTES, storagePath, type BibleDocText } from './bible-text';
 
 const doc = (over: Partial<BibleDocText> = {}): BibleDocText => ({ title: 'Sales Deck Nov', text: 'Paket Sultan: Rp 4.000.000 per bulan', text_updated_at: '2026-11-10T03:00:00Z', active: true, status: 'ready', ...over });
 
@@ -58,9 +58,9 @@ describe('how old the prices are', () => {
 
 describe('the instructions to the model', () => {
   it('the deck reader must copy numbers exactly and mark unreadable parts instead of guessing', () => {
-    expect(DECK_SYSTEM).toMatch(/PERSIS/);
-    expect(DECK_SYSTEM).toMatch(/TIDAK TERBACA/);
-    expect(DECK_SYSTEM).toMatch(/tanpa Markdown/);
+    expect(deckSystem('Toko Kopi')).toMatch(/PERSIS/);
+    expect(deckSystem('Toko Kopi')).toMatch(/TIDAK TERBACA/);
+    expect(deckSystem('Toko Kopi')).toMatch(/tanpa Markdown/);
   });
   it('the question box answers only from the knowledge and admits when it is not there', () => {
     const s = ASK_SYSTEM('Paket Lapak: Rp 2.000.000');

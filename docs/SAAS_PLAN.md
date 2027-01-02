@@ -1,6 +1,6 @@
 # Selling Fefe + Oli + Meta Ads as one product
 
-Written 1 January 2027, from the code and the database as they are today.
+Written 1 January 2027. Updated 2 January 2027: Stage 1 and the client part of Stage 2 are built (see "What is built").
 
 ## The offer
 
@@ -14,7 +14,20 @@ One login for the client, three parts:
 
 **The reason to buy all three:** the Meta Ads app already has a webhook that accepts a WhatsApp lead or sale with the ad it came from. Connect Fefe to it and the client sees which ad produced paid orders, not only which ad produced clicks. The ERP does not call that webhook yet.
 
-## What blocks a second client today
+## What is built (2 January 2027)
+
+- **Clients page** in the chat dashboard: add a client, choose the number, add people, set the monthly AI limit, pause, open their dashboard.
+- **Each client is a separate company** in the database (`is_client`), with its own chats, products, prices, documents and bot settings. Our reports, crons and finance screens leave these companies out.
+- **Number, both ways:** Fefe's number with a code in the link (the customer stays with that client for 30 days), or the client's own number with its key encrypted in Supabase Vault. An own number without a key sends nothing; it never falls back to ours.
+- **Knowledge per client:** a product and price list plus documents. Short lists are given to the AI whole; long ones are searched per question.
+- **Sign-in without a password:** only people on the client list. Oli sends a one-time link to the WhatsApp number on the list. A client user opens the chat dashboard only, never the ERP.
+
+Not for clients yet: photos, broadcasts, meetings, pipeline, flows, Instagram and Messenger, Oli's reports, Meta Ads, billing.
+
+## What blocked a second client on 1 January
+
+Points 1, 2, 5 (limits, not billing) and 6 are solved by the work above.
+
 
 1. **Everyone lands in one company.** `salesWorkspaceId()` in `src/lib/chat/auth.ts` takes the first active sales number and puts every user there. Other files repeat the same lookup.
 2. **One WhatsApp key for the whole server.** `FONNTE_TOKEN_SALES` and `FONNTE_TOKEN` are single settings, used in about 12 files. A second client's messages would go out from OUR number. This is the most dangerous one.
@@ -29,7 +42,7 @@ Already good: every WhatsApp and chat table has a company id, and the database r
 
 Each stage can go live without changing anything for Prof Toko Online.
 
-**Stage 1. Separate the clients**
+**Stage 1. Separate the clients (built)**
 - Find the company from the person's own membership. With more than one, they pick. The founder can switch.
 - A `chat_member` role that opens the chat dashboard and nothing in the ERP.
 - One `sendAs(company, number)` function that every send goes through. No key for that company means no send. It never falls back to ours.

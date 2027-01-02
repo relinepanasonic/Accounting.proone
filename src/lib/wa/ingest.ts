@@ -17,11 +17,11 @@ export async function deviceBySecret(secret: string) {
   const db = createAdminClient();
   const { data } = await db
     .from('wa_devices')
-    .select('id, workspace_id, phone, active, role')
+    .select('id, workspace_id, phone, active, role, is_client')
     .eq('webhook_secret', secret)
     .eq('active', true)
     .maybeSingle();
-  return data as { id: string; workspace_id: string; phone: string; active: boolean; role: string } | null;
+  return data as { id: string; workspace_id: string; phone: string; active: boolean; role: string; is_client: boolean } | null;
 }
 
 /** Saves one parsed message: finds or creates its group and sender, then inserts it (a repeat is ignored). */

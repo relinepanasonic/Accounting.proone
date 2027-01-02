@@ -9,7 +9,7 @@ export async function runPingTest(now = new Date()): Promise<number> {
     const token = process.env.FONNTE_TOKEN;                                    // Oli sends
     if (!token) return 0;
     const db = createAdminClient();
-    const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id, ping_state, ping_seen').limit(20);
+    const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id, ping_state, ping_seen').eq('is_client', false).limit(20);
     let sent = 0;
     for (const c of (cfgs || []) as Array<{ workspace_id: string; ping_state: PingState | null; ping_seen: PingSeen | null }>) {
       const s: PingState = { ...(c.ping_state || {}) };

@@ -6,4 +6,4 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** POST /api/v1/chat/conversations/<id>/labels { labelIds: string[] }: set exactly these labels on the chat. */
-export const POST = chatRoute(({ me, id, body }) => crm.setChatLabels(me.workspaceId, id, body?.labelIds), { needsBody: true });
+export const POST = chatRoute(({ me, id, body }) => crm.setChatLabels(me.workspaceId, id, body?.labelIds), { needsBody: true, client: true });

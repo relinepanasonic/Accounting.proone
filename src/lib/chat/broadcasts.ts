@@ -204,7 +204,7 @@ async function coldGroups(ws: string): Promise<Set<string>> {
 export async function runColdBroadcast(now = new Date()): Promise<number> {
   const db = createAdminClient();
   if (new Date(now.getTime() + 7 * 3600000).getUTCHours() < 9) return 0;
-  const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id').eq('cold_bc_enabled', true).limit(20);
+  const { data: cfgs } = await db.from('wa_bot_config').select('workspace_id').eq('cold_bc_enabled', true).eq('is_client', false).limit(20);
   let made = 0;
   for (const c of (cfgs || []) as Array<{ workspace_id: string }>) {
     const name = `Cold leads ${coldSlot(now)}`;

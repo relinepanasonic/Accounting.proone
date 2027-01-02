@@ -217,7 +217,7 @@ export async function loadBodDaily(today: string): Promise<BodDaily | null> {
 
 /** What clients asked about in the sales number's chats over the last 7 days (for the sales number's company). */
 async function loadAsksForBod(): Promise<(InsightsResult & { summary: SummaryResult | null }) | null> {
-  const { data } = await createAdminClient().from('wa_devices').select('workspace_id').eq('role', 'sales').eq('active', true).limit(1);
+  const { data } = await createAdminClient().from('wa_devices').select('workspace_id').eq('role', 'sales').eq('active', true).eq('is_client', false).limit(1);
   const ws = (data || [])[0]?.workspace_id as string | undefined;
   if (!ws) return null;
   const [i, summary] = await Promise.all([loadInsights(ws, 7), loadSummary(ws, 7).catch((e) => { console.error('bod summary failed', e); return null; })]);
